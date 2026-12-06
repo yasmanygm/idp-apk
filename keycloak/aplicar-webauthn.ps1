@@ -14,10 +14,10 @@ if (-not ($flows | Where-Object { $_.alias -eq 'browser-webauthn' })) {
 
 # 2) Añadir WebAuthn Passwordless como alternativa en el subflujo forms
 $execs = Invoke-RestMethod -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20forms/executions" -Headers $h
-if (-not ($execs | Where-Object { $_.providerId -eq 'webauthn-passwordless' })) {
-    Invoke-RestMethod -Method Post -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20forms/executions/execution" -Headers $h -ContentType 'application/json' -Body '{"provider":"webauthn-passwordless"}' | Out-Null
+if (-not ($execs | Where-Object { $_.providerId -eq 'webauthn-authenticator-passwordless' })) {
+    Invoke-RestMethod -Method Post -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20forms/executions/execution" -Headers $h -ContentType 'application/json' -Body '{"provider":"webauthn-authenticator-passwordless"}' | Out-Null
     $execs = Invoke-RestMethod -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20forms/executions" -Headers $h
-    $wa = $execs | Where-Object { $_.providerId -eq 'webauthn-passwordless' }
+    $wa = $execs | Where-Object { $_.providerId -eq 'webauthn-authenticator-passwordless' }
     $wa.requirement = 'ALTERNATIVE'
     Invoke-RestMethod -Method Put -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20forms/executions" -Headers $h -ContentType 'application/json' -Body ($wa | ConvertTo-Json -Depth 5) | Out-Null
     Write-Host 'WebAuthn Passwordless añadido como ALTERNATIVE'
