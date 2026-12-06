@@ -273,124 +273,19 @@
     "starttls": "false",
     "auth": "false"
   },
-  "userProfile": {
-    "attributes": [
+  "userProfileEnabled": true,
+  "components": {
+    "org.keycloak.userprofile.UserProfileProvider": [
       {
-        "name": "username",
-        "displayName": "${username}",
-        "validations": {
-          "length": {
-            "min": 3,
-            "max": 255
-          },
-          "username-prohibited-characters": {},
-          "up-username-not-idn-homograph": {}
-        },
-        "permissions": {
-          "view": [
-            "admin",
-            "user"
-          ],
-          "edit": [
-            "admin",
-            "user"
+        "name": "declarative-user-profile",
+        "providerId": "declarative-user-profile",
+        "providerType": "org.keycloak.userprofile.UserProfileProvider",
+        "config": {
+          "kc.user.profile.config": [
+            "{\"attributes\": [{\"name\": \"username\", \"displayName\": \"${username}\", \"validations\": {\"length\": {\"min\": 3, \"max\": 255}, \"username-prohibited-characters\": {}, \"up-username-not-idn-homograph\": {}}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false}, {\"name\": \"email\", \"displayName\": \"${email}\", \"validations\": {\"email\": {}, \"length\": {\"max\": 255}}, \"required\": {\"roles\": [\"user\"]}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false}, {\"name\": \"firstName\", \"displayName\": \"${firstName}\", \"validations\": {\"length\": {\"max\": 255}, \"person-name-prohibited-characters\": {}}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false}, {\"name\": \"lastName\", \"displayName\": \"${lastName}\", \"validations\": {\"length\": {\"max\": 255}, \"person-name-prohibited-characters\": {}}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false}, {\"name\": \"ci\", \"displayName\": \"CI\", \"validations\": {\"length\": {\"min\": 11, \"max\": 11}, \"pattern\": {\"pattern\": \"^[0-9]{11}$\", \"error-message\": \"El CI debe tener 11 digitos\"}}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\"]}, \"multivalued\": false}]}"
           ]
-        },
-        "multivalued": false
-      },
-      {
-        "name": "email",
-        "displayName": "${email}",
-        "validations": {
-          "email": {},
-          "length": {
-            "max": 255
-          }
-        },
-        "required": {
-          "roles": [
-            "user"
-          ]
-        },
-        "permissions": {
-          "view": [
-            "admin",
-            "user"
-          ],
-          "edit": [
-            "admin",
-            "user"
-          ]
-        },
-        "multivalued": false
-      },
-      {
-        "name": "firstName",
-        "displayName": "${firstName}",
-        "validations": {
-          "length": {
-            "max": 255
-          },
-          "person-name-prohibited-characters": {}
-        },
-        "permissions": {
-          "view": [
-            "admin",
-            "user"
-          ],
-          "edit": [
-            "admin",
-            "user"
-          ]
-        },
-        "multivalued": false
-      },
-      {
-        "name": "lastName",
-        "displayName": "${lastName}",
-        "validations": {
-          "length": {
-            "max": 255
-          },
-          "person-name-prohibited-characters": {}
-        },
-        "permissions": {
-          "view": [
-            "admin",
-            "user"
-          ],
-          "edit": [
-            "admin",
-            "user"
-          ]
-        },
-        "multivalued": false
-      },
-      {
-        "name": "ci",
-        "displayName": "CI",
-        "validations": {
-          "length": {
-            "min": 11,
-            "max": 11
-          },
-          "pattern": {
-            "pattern": "^[0-9]{11}$",
-            "error-message": "El CI debe tener 11 digitos"
-          }
-        },
-        "permissions": {
-          "view": [
-            "admin",
-            "user"
-          ],
-          "edit": [
-            "admin"
-          ]
-        },
-        "multivalued": false
+        }
       }
     ]
-  },
-  "userProfileEnabled": true
+  }
 }
