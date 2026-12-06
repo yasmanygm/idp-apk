@@ -1031,6 +1031,19 @@ postForm("${'$'}issuer/protocol/openid-connect/token",
                     basicAuth = Lab.BACKEND_CLIENT to Lab.BACKEND_SECRET
                 )
                 log("Token Exchange ($code): $text")
+                if (code == 200) {
+                    val j = JSONObject(text)
+                    val nuevo = j.optString("access_token")
+                    log("Token intercambiado OK. Nuevo access token (JSON):\n${jsonDeJwt(nuevo)}")
+                    runOnUiThread {
+                        cajaToken.setText(nuevo)
+                        cajaJson.setText(jsonDeJwt(nuevo))
+                        secToken.visibility = View.VISIBLE
+                    }
+                    userinfo(nuevo)
+                } else if (text.contains("not_authorized") || text.contains("access_denied")) {
+                    log("Falta el permiso token-exchange: en la consola, Clients → apk-backend → Permissions → token-exchange → permitir el cliente apk.")
+                }
             } catch (e: Exception) {
                 log("Error Token Exchange: ${e.message}")
             }

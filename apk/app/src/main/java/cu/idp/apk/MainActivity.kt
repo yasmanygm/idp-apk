@@ -55,7 +55,6 @@ val CASOS = listOf(
     Caso(5, "Desbloqueo local con biometría", "RECOMENDADO"),
     Caso(6, "Device Flow", "SOLO SIN NAVEGADOR"),
     Caso(7, "CIBA: aprobación desacoplada", "APROBACIONES"),
-    Caso(8, "Token Exchange (vía backend)", "BACKEND"),
     Caso(9, "ROPC / Direct Access Grants", "NO RECOMENDADO"),
     Caso(10, "WebView embebido", "NO RECOMENDADO")
 )
