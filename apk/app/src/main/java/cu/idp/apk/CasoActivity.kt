@@ -48,6 +48,16 @@ class CasoActivity : AppCompatActivity() {
     private lateinit var cajaToken: EditText
     private lateinit var cajaJson: EditText
     private lateinit var btnSalir: Button
+    private lateinit var tarjetaCiba: LinearLayout
+    private lateinit var secCiba: LinearLayout
+    private lateinit var txtCibaMensaje: TextView
+    private lateinit var txtCibaUsuario: TextView
+    private lateinit var txtCibaEstado: TextView
+    private lateinit var btnAprobarCiba: Button
+    private lateinit var btnDenegarCiba: Button
+    private var cibaIssuer: String? = null
+    private var cibaAuthReqId: String? = null
+    @Volatile private var cibaPolling = false
     private var authService: AuthorizationService? = null
     private var caso: Int = 1
 
@@ -162,6 +172,60 @@ class CasoActivity : AppCompatActivity() {
             }
         }
         raiz.addView(boton)
+
+        // Tarjeta de aprobación CIBA (solo Caso 7; visible tras la petición backchannel)
+        tarjetaCiba = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        tarjetaCiba.addView(Ui.titulo(ctx, "Solicitud de aprobación", 15f))
+        tarjetaCiba.addView(Ui.texto(ctx, "Mensaje de operación", 12f).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = Ui.dp(ctx, 8) }
+        })
+        txtCibaMensaje = Ui.texto(ctx, "—", 15f, Ui.TEXTO).apply {
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        tarjetaCiba.addView(txtCibaMensaje)
+        tarjetaCiba.addView(Ui.texto(ctx, "Usuario", 12f).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = Ui.dp(ctx, 8) }
+        })
+        txtCibaUsuario = Ui.texto(ctx, "—", 14f, Ui.TEXTO)
+        tarjetaCiba.addView(txtCibaUsuario)
+        txtCibaEstado = Ui.texto(ctx, "Estado: esperando solicitud…", 13f).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = Ui.dp(ctx, 10); bottomMargin = Ui.dp(ctx, 10) }
+        }
+        tarjetaCiba.addView(txtCibaEstado)
+        btnAprobarCiba = Button(ctx).apply {
+            text = "Aprobar en este teléfono"
+            textSize = 15f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            background = Ui.degradadoBoton(ctx)
+            setPadding(Ui.dp(ctx, 16), Ui.dp(ctx, 12), Ui.dp(ctx, 16), Ui.dp(ctx, 12))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = Ui.dp(ctx, 8) }
+            setOnClickListener { decidirCiba(apruebo = true) }
+        }
+        tarjetaCiba.addView(btnAprobarCiba)
+        btnDenegarCiba = Button(ctx).apply {
+            text = "Denegar"
+            textSize = 15f
+            setTextColor(Ui.PELIGRO)
+            background = Ui.fondoRedondeado(Color.WHITE, 14, ctx)
+            setPadding(Ui.dp(ctx, 16), Ui.dp(ctx, 12), Ui.dp(ctx, 16), Ui.dp(ctx, 12))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            setOnClickListener { decidirCiba(apruebo = false) }
+        }
+        tarjetaCiba.addView(btnDenegarCiba)
+        secCiba = seccion(ctx, "Aprobación en este teléfono", tarjetaCiba, expandida = true)
+            .apply { visibility = View.GONE }
+        if (caso == 7) raiz.addView(secCiba)
 
         if (caso == 2) {
             raiz.addView(Button(ctx).apply {
@@ -394,11 +458,26 @@ postForm("${'$'}issuer/protocol/openid-connect/auth/device",
 // sondear el token con device_code hasta authorization_pending = false
 """.trimIndent()
         7 -> """
-// CIBA: petición backchannel con mensaje de operación
-postForm("${'$'}issuer/protocol/openid-connect/ext/ciba/auth",
-  mapOf("scope" to "openid", "login_hint" to "ciudadano",
+// CIBA 1) petición backchannel con mensaje de operación
+val (c, t) = postForm("${'$'}issuer/protocol/openid-connect/ext/ciba/auth",
+  mapOf("scope" to "openid profile email", "login_hint" to "ciudadano",
         "binding_message" to "Aprobar acceso…"),
   basicAuth = "apk-ciba" to "ciba-secret")
+val authReqId = JSONObject(t).getString("auth_req_id")
+val interval = JSONObject(t).optInt("interval", 5)
+
+// 2) verificar la solicitud y mostrar la tarjeta en el teléfono
+getJson("${'$'}issuer/ciba-lab/pending/${'$'}authReqId")
+// botones «Aprobar en este teléfono» / «Denegar»:
+postVacio("${'$'}issuer/ciba-lab/approve/${'$'}authReqId")
+postVacio("${'$'}issuer/ciba-lab/deny/${'$'}authReqId")
+
+// 3) sondeo del token hasta la decisión
+postForm("${'$'}issuer/protocol/openid-connect/token",
+  mapOf("grant_type" to "urn:openid:params:grant-type:ciba",
+        "auth_req_id" to authReqId),
+  basicAuth = "apk-ciba" to "ciba-secret")
+// authorization_pending: seguir · access_denied: detener
 """.trimIndent()
         8 -> """
 // Token Exchange (vía backend confidencial)
@@ -434,7 +513,7 @@ postForm("${'$'}issuer/protocol/openid-connect/token",
         4 -> "Abre el flujo reset-credentials del IdP en el navegador del sistema."
         5 -> "Tras un login del Caso 1, los tokens quedan cifrados en Keystore; la biometría del teléfono los desbloquea localmente."
         6 -> "La app muestra un código de usuario; la persona lo introduce en otro dispositivo y la app sondea el token."
-        7 -> "CIBA: la app pide aprobación con mensaje de operación (cliente confidencial apk-ciba, modo poll). La aprobación llega por el canal SPI del IdP."
+        7 -> "CIBA: la app pide aprobación con mensaje de operación (cliente confidencial apk-ciba, modo poll). La solicitud se aprueba o deniega en este mismo teléfono mediante el canal de laboratorio del IdP (/ciba-lab); el sondeo recoge los tokens tras la decisión."
         8 -> "Token Exchange: el token del Caso 1 se intercambia por uno de menor alcance usando el cliente backend."
         9 -> "NO RECOMENDADO: la contraseña se teclea en la app. Se incluye solo como anti-ejemplo documentado."
         11 -> "SOLO BACKEND: token de servicio sin persona. Se ejecuta aquí solo para documentar el flujo."
@@ -572,10 +651,11 @@ postForm("${'$'}issuer/protocol/openid-connect/token",
     // ---------- Caso 5: biometría local ----------
 
     private fun biometria() {
-        val can = BiometricManager.from(this)
-            .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+        val autenticadores = BiometricManager.Authenticators.BIOMETRIC_WEAK or
+            BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        val can = BiometricManager.from(this).canAuthenticate(autenticadores)
         if (can != BiometricManager.BIOMETRIC_SUCCESS) {
-            log("Biometría no disponible en este dispositivo (código $can).")
+            log("Desbloqueo no disponible en este dispositivo (código $can).")
             return
         }
         val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this),
@@ -598,7 +678,7 @@ postForm("${'$'}issuer/protocol/openid-connect/token",
             BiometricPrompt.PromptInfo.Builder()
                 .setTitle("Desbloquear sesión")
                 .setSubtitle("Confirma tu identidad para usar el token guardado")
-                .setNegativeButtonText("Cancelar")
+                .setAllowedAuthenticators(autenticadores)
                 .build()
         )
     }
@@ -666,43 +746,208 @@ postForm("${'$'}issuer/protocol/openid-connect/token",
         }
     }
 
+    /** GET JSON simple (sin cabeceras extra). */
+    private fun getJson(url: String): Pair<Int, String> {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.requestMethod = "GET"
+        conn.setRequestProperty("Accept", "application/json")
+        val code = conn.responseCode
+        val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
+            ?.bufferedReader()?.readText() ?: ""
+        return code to text
+    }
+
+    /** POST sin cuerpo (decisiones del canal /ciba-lab). */
+    private fun postVacio(url: String): Pair<Int, String> {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.requestMethod = "POST"
+        conn.doOutput = true
+        conn.setFixedLengthStreamingMode(0)
+        val code = conn.responseCode
+        val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
+            ?.bufferedReader()?.readText() ?: ""
+        return code to text
+    }
+
+    /** Muestra la tarjeta de aprobación CIBA con los datos verificados de la solicitud. */
+    private fun mostrarTarjetaCiba(issuer: String, authReqId: String, usuario: String, mensaje: String, estado: String) {
+        cibaIssuer = issuer
+        cibaAuthReqId = authReqId
+        runOnUiThread {
+            txtCibaMensaje.text = mensaje
+            txtCibaUsuario.text = usuario
+            txtCibaEstado.text = "Estado: $estado — decide en este teléfono."
+            btnAprobarCiba.isEnabled = true
+            btnDenegarCiba.isEnabled = true
+            secCiba.visibility = View.VISIBLE
+        }
+    }
+
+    private fun actualizarEstadoCiba(texto: String) {
+        runOnUiThread { txtCibaEstado.text = "Estado: $texto" }
+    }
+
+    private fun botonesCibaHabilitados(habilitados: Boolean) {
+        runOnUiThread {
+            btnAprobarCiba.isEnabled = habilitados
+            btnDenegarCiba.isEnabled = habilitados
+        }
+    }
+
+    /** Envía la decisión (aprobar/denegar) al canal de laboratorio del IdP. */
+    private fun decidirCiba(apruebo: Boolean) {
+        val issuer = cibaIssuer
+        val authReqId = cibaAuthReqId
+        if (issuer == null || authReqId == null) {
+            log("CIBA: no hay solicitud activa que decidir.")
+            return
+        }
+        botonesCibaHabilitados(false)
+        thread {
+            try {
+                val accion = if (apruebo) "approve" else "deny"
+                val (code, text) = postVacio("$issuer/ciba-lab/$accion/${Uri.encode(authReqId)}")
+                log("CIBA $accion ($code): $text")
+                if (code in 200..299) {
+                    actualizarEstadoCiba(
+                        if (apruebo) "aprobada en este teléfono. Esperando tokens…"
+                        else "denegada en este teléfono. Esperando confirmación del IdP…"
+                    )
+                } else {
+                    log("CIBA: el IdP no aceptó la decisión (HTTP $code). Puedes reintentar.")
+                    botonesCibaHabilitados(true)
+                }
+            } catch (e: Exception) {
+                log("Error de red al enviar la decisión CIBA: ${e.message}")
+                botonesCibaHabilitados(true)
+            }
+        }
+    }
+
     private fun ciba() {
+        if (cibaPolling) {
+            log("CIBA: ya hay una solicitud en curso; decide en la tarjeta de aprobación.")
+            return
+        }
         thread {
             try {
                 val issuer = Lab.issuer(this)
+                val mensaje = "Aprobar acceso desde la APK de laboratorio"
                 val (code, text) = postForm(
                     "$issuer/protocol/openid-connect/ext/ciba/auth",
                     mapOf(
-                        "scope" to "openid",
+                        "scope" to "openid profile email",
                         "login_hint" to "ciudadano",
-                        "binding_message" to "Aprobar acceso desde la APK de laboratorio"
+                        "binding_message" to mensaje
                     ),
                     basicAuth = Lab.CIBA_CLIENT to Lab.CIBA_SECRET
                 )
                 log("CIBA backchannel ($code): $text")
-                if (code != 200) return@thread
-                val authReqId = JSONObject(text).getString("auth_req_id")
-                log("Esperando aprobación (poll)…")
-                while (true) {
-                    Thread.sleep(5000)
-                    val (c2, t2) = postForm(
-                        "$issuer/protocol/openid-connect/token",
-                        mapOf(
-                            "grant_type" to "urn:openid:params:grant-type:ciba",
-                            "auth_req_id" to authReqId
-                        ),
-                        basicAuth = Lab.CIBA_CLIENT to Lab.CIBA_SECRET
-                    )
-                    if (c2 == 200) {
-                        log("CIBA OK: $t2")
-                        break
-                    } else if (!t2.contains("authorization_pending")) {
-                        log("CIBA detenido ($c2): $t2")
-                        break
+                if (code != 200) {
+                    log("CIBA: la petición backchannel falló; revisa que el canal SPI esté desplegado.")
+                    return@thread
+                }
+                val json = JSONObject(text)
+                val authReqId = json.getString("auth_req_id")
+                val interval = json.optInt("interval", 5).coerceAtLeast(1)
+                val expiresIn = json.optInt("expires_in", 0)
+                log("auth_req_id recibido. Sondeo cada ${interval}s" +
+                    if (expiresIn > 0) "; la solicitud caduca en ${expiresIn}s." else ".")
+
+                // Verificar que la solicitud existe en el canal antes de pedir la decisión
+                var usuario = "ciudadano"
+                var binding = mensaje
+                var estado = "pendiente"
+                try {
+                    val (pc, pt) = getJson("$issuer/ciba-lab/pending/${Uri.encode(authReqId)}")
+                    log("CIBA pending ($pc): $pt")
+                    if (pc == 200) {
+                        val pj = JSONObject(pt)
+                        usuario = pj.optString("user", usuario)
+                        binding = pj.optString("bindingMessage", binding)
+                        estado = pj.optString("status", estado)
+                        val expira = pj.optString("expiresAt")
+                        if (expira.isNotEmpty()) log("La solicitud expira en: $expira")
+                    } else {
+                        log("Aviso: no se pudo verificar la solicitud pendiente (HTTP $pc); " +
+                            "se muestra la tarjeta con los datos de la petición.")
                     }
+                } catch (e: Exception) {
+                    log("Aviso: error de red al verificar la solicitud pendiente: ${e.message}; " +
+                        "se muestra la tarjeta con los datos de la petición.")
+                }
+                mostrarTarjetaCiba(issuer, authReqId, usuario, binding, estado)
+                log("Aprueba o deniega en la tarjeta «Aprobación en este teléfono».")
+
+                // Sondeo del token en segundo plano mientras la persona decide
+                cibaPolling = true
+                val limite = if (expiresIn > 0) System.currentTimeMillis() + expiresIn * 1000L else Long.MAX_VALUE
+                while (cibaPolling && System.currentTimeMillis() < limite) {
+                    Thread.sleep(interval * 1000L)
+                    if (!cibaPolling) break
+                    val (c2, t2) = try {
+                        postForm(
+                            "$issuer/protocol/openid-connect/token",
+                            mapOf(
+                                "grant_type" to "urn:openid:params:grant-type:ciba",
+                                "auth_req_id" to authReqId
+                            ),
+                            basicAuth = Lab.CIBA_CLIENT to Lab.CIBA_SECRET
+                        )
+                    } catch (e: Exception) {
+                        log("Error de red en el sondeo CIBA: ${e.message}; reintentando…")
+                        continue
+                    }
+                    when {
+                        c2 == 200 -> {
+                            val j = JSONObject(t2)
+                            guardarTokens(
+                                j.optString("access_token"),
+                                j.optString("refresh_token"),
+                                j.optString("id_token")
+                            )
+                            log("CIBA OK. Access token: ${j.optString("access_token").take(24)}…")
+                            actualizarEstadoCiba("aprobada: tokens recibidos.")
+                            botonesCibaHabilitados(false)
+                            userinfo(j.optString("access_token"))
+                            break
+                        }
+                        t2.contains("access_denied") -> {
+                            log("CIBA denegada por la persona (access_denied). Sondeo detenido.")
+                            actualizarEstadoCiba("denegada (access_denied).")
+                            botonesCibaHabilitados(false)
+                            break
+                        }
+                        t2.contains("expired_token") -> {
+                            log("CIBA: la solicitud caducó (expired_token). Sondeo detenido.")
+                            actualizarEstadoCiba("caducada sin decisión.")
+                            botonesCibaHabilitados(false)
+                            break
+                        }
+                        t2.contains("authorization_pending") -> {
+                            // Sin decisión todavía: seguir sondeando
+                        }
+                        t2.contains("slow_down") -> {
+                            log("CIBA: el IdP pide sondear más despacio (slow_down).")
+                            Thread.sleep(interval * 1000L)
+                        }
+                        else -> {
+                            log("CIBA detenido ($c2): $t2")
+                            actualizarEstadoCiba("error del IdP (HTTP $c2).")
+                            botonesCibaHabilitados(false)
+                            break
+                        }
+                    }
+                }
+                if (cibaPolling && System.currentTimeMillis() >= limite) {
+                    log("CIBA: la solicitud caducó sin decisión (expires_in agotado).")
+                    actualizarEstadoCiba("caducada sin decisión.")
+                    botonesCibaHabilitados(false)
                 }
             } catch (e: Exception) {
                 log("Error CIBA: ${e.message}")
+            } finally {
+                cibaPolling = false
             }
         }
     }
@@ -961,6 +1206,7 @@ postForm("${'$'}issuer/protocol/openid-connect/token",
     }
 
     override fun onDestroy() {
+        cibaPolling = false
         authService?.dispose()
         super.onDestroy()
     }
