@@ -665,8 +665,8 @@ postForm("${'$'}issuer/protocol/openid-connect/token",
                     if (token == null) {
                         log("No hay token guardado: haz primero el Caso 1.")
                     } else {
-                        log("Biometría OK. Usando el token guardado…")
-                        userinfo(token)
+                        log("Desbloqueo OK. Usando la sesión guardada…")
+                        usarSesionGuardada(token)
                     }
                 }
 
@@ -1031,6 +1031,39 @@ postForm("${'$'}issuer/protocol/openid-connect/token",
             .putString("id_token", id)
             .apply()
         log("Tokens guardados cifrados en Keystore.")
+    }
+
+    /** Usa el access token guardado; si caducó, lo renueva con el refresh token. */
+    private fun usarSesionGuardada(accessToken: String) {
+        thread {
+            var token = accessToken
+            val exp = try {
+                val payload = token.split(".").getOrNull(1)
+                val json = JSONObject(String(android.util.Base64.decode(payload, android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP)))
+                json.optLong("exp", 0)
+            } catch (e: Exception) { 0L }
+            if (exp in 1..(System.currentTimeMillis() / 1000)) {
+                val refresh = Lab.tokenStore(this).getString("refresh_token", null)
+                if (refresh.isNullOrEmpty()) {
+                    log("El access token caducó y no hay refresh token: haz el Caso 1.")
+                    return@thread
+                }
+                log("Access token caducado: renovando con el refresh token…")
+                val (code, body) = postForm(
+                    "${Lab.issuer(this)}/protocol/openid-connect/token",
+                    mapOf("grant_type" to "refresh_token", "refresh_token" to refresh, "client_id" to "apk")
+                )
+                if (code != 200) {
+                    log("No se pudo renovar ($code): la sesión SSO terminó. Haz el Caso 1.")
+                    return@thread
+                }
+                val j = JSONObject(body)
+                guardarTokens(j.optString("access_token"), j.optString("refresh_token"), j.optString("id_token"))
+                token = j.optString("access_token")
+                log("Sesión renovada sin teclear credenciales.")
+            }
+            userinfo(token)
+        }
     }
 
     private fun userinfo(accessToken: String?) {
