@@ -48,22 +48,12 @@ if ($wa) {
     Write-Host 'WebAuthn Passwordless movido a la primera posición'
 }
 
-# 2e) Username Form REQUIRED primero: identifica al usuario para que WebAuthn pueda ofrecer su credencial
+# 2e) Sin Username Form: un REQUIRED junto a ALTERNATIVE hace que Keycloak ignore las alternativas
 $execs = Invoke-RestMethod -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20forms/executions" -Headers $h
-if (-not ($execs | Where-Object { $_.providerId -eq 'auth-username-form' })) {
-    Invoke-RestMethod -Method Post -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20forms/executions/execution" -Headers $h -ContentType 'application/json' -Body '{"provider":"auth-username-form"}' | Out-Null
-    Write-Host 'Username Form añadido'
+foreach ($ex in ($execs | Where-Object { $_.providerId -eq 'auth-username-form' })) {
+    Invoke-RestMethod -Method Delete -Uri "$base/admin/realms/idp/authentication/executions/$($ex.id)" -Headers $h | Out-Null
+    Write-Host 'Username Form eliminado (las alternativas quedan activas)'
 }
-$execs = Invoke-RestMethod -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20forms/executions" -Headers $h
-$uf = $execs | Where-Object { $_.providerId -eq 'auth-username-form' }
-if ($uf.requirement -ne 'REQUIRED') {
-    $uf.requirement = 'REQUIRED'
-    Invoke-RestMethod -Method Put -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20forms/executions" -Headers $h -ContentType 'application/json' -Body ($uf | ConvertTo-Json -Depth 5) | Out-Null
-}
-1..5 | ForEach-Object {
-    Invoke-RestMethod -Method Post -Uri "$base/admin/realms/idp/authentication/executions/$($uf.id)/raise-priority" -Headers $h | Out-Null
-}
-Write-Host 'Username Form REQUIRED en primera posición'
 
 # 3) Activar la acción requerida de registro WebAuthn Passwordless
 $ras = Invoke-RestMethod -Uri "$base/admin/realms/idp/authentication/required-actions" -Headers $h
