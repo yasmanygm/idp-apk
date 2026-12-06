@@ -55,6 +55,10 @@ class CasoActivity : AppCompatActivity() {
     private lateinit var txtCibaEstado: TextView
     private lateinit var btnAprobarCiba: Button
     private lateinit var btnDenegarCiba: Button
+    private lateinit var secDevice: LinearLayout
+    private lateinit var txtDeviceCodigo: TextView
+    private lateinit var txtDeviceUri: TextView
+    private var deviceUriCompleta: String = ""
     private var cibaIssuer: String? = null
     private var cibaAuthReqId: String? = null
     @Volatile private var cibaPolling = false
@@ -226,6 +230,40 @@ class CasoActivity : AppCompatActivity() {
         secCiba = seccion(ctx, "Aprobación en este teléfono", tarjetaCiba, expandida = true)
             .apply { visibility = View.GONE }
         if (caso == 7) raiz.addView(secCiba)
+
+        // Tarjeta del Device Flow (solo Caso 6): código en grande y URI copiable
+        val tarjetaDevice = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        tarjetaDevice.addView(Ui.texto(ctx, "Código de usuario (escríbelo en la página de aprobación)", 12f))
+        txtDeviceCodigo = Ui.texto(ctx, "—", 30f, Ui.TEXTO).apply {
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            gravity = android.view.Gravity.CENTER
+        }
+        tarjetaDevice.addView(txtDeviceCodigo)
+        tarjetaDevice.addView(Ui.texto(ctx, "Página de aprobación", 12f).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = Ui.dp(ctx, 8) }
+        })
+        txtDeviceUri = Ui.texto(ctx, "—", 13f, Ui.TEXTO).apply { typeface = Typeface.MONOSPACE }
+        tarjetaDevice.addView(txtDeviceUri)
+        tarjetaDevice.addView(Button(ctx).apply {
+            text = "Copiar URI completa (con el código puesto)"
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            background = Ui.degradadoBoton(ctx)
+            setPadding(Ui.dp(ctx, 16), Ui.dp(ctx, 12), Ui.dp(ctx, 16), Ui.dp(ctx, 12))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = Ui.dp(ctx, 10) }
+            setOnClickListener {
+                if (deviceUriCompleta.isNotEmpty()) copiar("URI de aprobación", deviceUriCompleta)
+                else log("Aún no hay URI: pulsa «Iniciar Device Flow».")
+            }
+        })
+        secDevice = seccion(ctx, "Código para aprobar en otro dispositivo", tarjetaDevice, expandida = true)
+            .apply { visibility = View.GONE }
+        if (caso == 6) raiz.addView(secDevice)
 
         if (caso == 2) {
             raiz.addView(Button(ctx).apply {
@@ -729,6 +767,12 @@ postForm("${'$'}issuer/protocol/openid-connect/token",
                 log("Introduce el código ${json.getString("user_code")} en ${json.getString("verification_uri")}")
                 json.optString("verification_uri_complete").takeIf { it.isNotEmpty() }?.let {
                     log("O abre directamente: $it")
+                }
+                deviceUriCompleta = json.optString("verification_uri_complete")
+                runOnUiThread {
+                    txtDeviceCodigo.text = json.getString("user_code")
+                    txtDeviceUri.text = json.getString("verification_uri")
+                    secDevice.visibility = View.VISIBLE
                 }
                 while (true) {
                     Thread.sleep(interval * 1000L)
