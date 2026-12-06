@@ -83,19 +83,19 @@ if ($ra) {
 }
 
 # 4) Política WebAuthn Passwordless (la importación del realm en 17.0.1 no la aplica: se pone por API)
-$politica = @{
-    webAuthnPolicyPasswordlessRpEntityName = 'IdP Laboratorio'
-    webAuthnPolicyPasswordlessSignatureAlgorithms = @('ES256','RS256')
-    webAuthnPolicyPasswordlessRpId = 'localhost'
-    webAuthnPolicyPasswordlessAttestationConveyancePreference = 'none'
-    webAuthnPolicyPasswordlessAuthenticatorAttachment = 'platform'
-    webAuthnPolicyPasswordlessRequireResidentKey = 'Yes'
-    webAuthnPolicyPasswordlessUserVerificationRequirement = 'required'
-    webAuthnPolicyPasswordlessCreateTimeout = 0
-    webAuthnPolicyPasswordlessAvoidSameAuthenticatorRegister = $false
-    webAuthnPolicyPasswordlessAcceptableAaguids = @()
-}
-Invoke-RestMethod -Method Put -Uri "$base/admin/realms/idp" -Headers $h -ContentType 'application/json' -Body ($politica | ConvertTo-Json -Depth 5) | Out-Null
+# Se actualiza la representación completa del realm (el PUT parcial no aplica estos campos en 17.0.1)
+$realm = Invoke-RestMethod -Uri "$base/admin/realms/idp" -Headers $h
+$realm.webAuthnPolicyPasswordlessRpEntityName = 'IdP Laboratorio'
+$realm.webAuthnPolicyPasswordlessSignatureAlgorithms = @('ES256','RS256')
+$realm.webAuthnPolicyPasswordlessRpId = 'localhost'
+$realm.webAuthnPolicyPasswordlessAttestationConveyancePreference = 'none'
+$realm.webAuthnPolicyPasswordlessAuthenticatorAttachment = 'platform'
+$realm.webAuthnPolicyPasswordlessRequireResidentKey = 'Yes'
+$realm.webAuthnPolicyPasswordlessUserVerificationRequirement = 'required'
+$realm.webAuthnPolicyPasswordlessCreateTimeout = 0
+$realm.webAuthnPolicyPasswordlessAvoidSameAuthenticatorRegister = $false
+$realm.webAuthnPolicyPasswordlessAcceptableAaguids = @()
+Invoke-RestMethod -Method Put -Uri "$base/admin/realms/idp" -Headers $h -ContentType 'application/json' -Body ($realm | ConvertTo-Json -Depth 10) | Out-Null
 Write-Host 'Política WebAuthn Passwordless aplicada (UV required, resident key, rpId localhost)'
 
 # 5) Enlazar el flujo como flujo de navegador del realm
