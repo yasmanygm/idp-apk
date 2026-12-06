@@ -286,5 +286,10 @@
   "webAuthnPolicyPasswordlessAcceptableAaguids": [],
   "attributes": {
     "userProfileEnabled": "true"
-  }
+  },
+  "registrationFlow": "registration",
+  "directGrantFlow": "direct grant",
+  "resetCredentialsFlow": "reset credentials",
+  "clientAuthenticationFlow": "clients",
+  "dockerAuthenticationFlow": "docker auth"
 }
