@@ -16,9 +16,10 @@ services:
       retries: 10
 
   keycloak:
-    image: quay.io/keycloak/keycloak:17.0.1
+    # Imagen local con la feature declarative-user-profile compilada (ver keycloak/Dockerfile)
+    build: ./keycloak
+    image: idp-keycloak:17.0.1-profile
     container_name: idp-keycloak
-    # declarative-user-profile: habilita Realm Settings -> User Profile (atributos como ci)
     command: start-dev --features=declarative-user-profile
     environment:
       KC_DB: postgres
