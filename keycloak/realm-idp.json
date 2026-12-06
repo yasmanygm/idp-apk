@@ -27,7 +27,7 @@
       "serviceAccountsEnabled": false,
       "authorizationServicesEnabled": false,
       "redirectUris": [
-        "cu.wallet.app:/oauth2callback",
+        "cu.idp.apk:/oauth2callback",
         "http://localhost/*"
       ],
       "webOrigins": [],
@@ -35,7 +35,23 @@
         "pkce.code.challenge.method": "S256",
         "oauth2.device.authorization.grant.enabled": "true",
         "oauth2.device.polling.interval": "5"
-      }
+      },
+      "protocolMappers": [
+        {
+          "name": "ci",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "ci",
+            "claim.name": "ci",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
     },
     {
       "clientId": "apk-ropc",
@@ -47,7 +63,23 @@
       "directAccessGrantsEnabled": true,
       "serviceAccountsEnabled": false,
       "redirectUris": [],
-      "webOrigins": []
+      "webOrigins": [],
+      "protocolMappers": [
+        {
+          "name": "ci",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "ci",
+            "claim.name": "ci",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
     },
     {
       "clientId": "apk-ciba",
@@ -96,7 +128,12 @@
           "value": "ciudadano",
           "temporary": false
         }
-      ]
+      ],
+      "attributes": {
+        "ci": [
+          "90010112345"
+        ]
+      }
     }
   ]
 }

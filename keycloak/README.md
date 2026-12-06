@@ -24,3 +24,7 @@ Contenido:
 - Discovery: http://localhost:8080/realms/idp/.well-known/openid-configuration
 - Login de prueba (navegador):
   http://localhost:8080/realms/idp/protocol/openid-connect/auth?client_id=apk&response_type=code&scope=openid&redirect_uri=http://localhost/callback&code_challenge=<S256>&code_challenge_method=S256
+
+## Atributo ci (v0.1.1)
+
+El usuario `ciudadano` lleva el atributo `ci=90010112345` (valor ficticio de laboratorio). Los clientes `apk` y `apk-ropc` incluyen el mapper `ci` (User Attribute → claim `ci` en ID token, access token y UserInfo). El cliente `apk` usa el redirect `cu.idp.apk:/oauth2callback`.

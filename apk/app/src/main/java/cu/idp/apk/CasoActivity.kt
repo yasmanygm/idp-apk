@@ -37,6 +37,7 @@ import kotlin.concurrent.thread
 class CasoActivity : AppCompatActivity() {
 
     private lateinit var salida: TextView
+    private lateinit var btnSalir: Button
     private var authService: AuthorizationService? = null
     private var caso: Int = 1
 
@@ -93,6 +94,13 @@ class CasoActivity : AppCompatActivity() {
         }
         layout.addView(boton)
 
+        btnSalir = Button(this).apply {
+            text = "Cerrar sesión"
+            visibility = android.view.View.GONE
+            setOnClickListener { cerrarSesion() }
+        }
+        layout.addView(btnSalir)
+
         salida = TextView(this).apply { textSize = 13f }
         val scroll = ScrollView(this).apply { addView(salida) }
         layout.addView(scroll)
@@ -100,6 +108,11 @@ class CasoActivity : AppCompatActivity() {
 
         log("Issuer: ${Lab.issuer(this)}")
         log(descripcion(caso))
+        val guardado = Lab.tokenStore(this).getString("access_token", null)
+        if (!guardado.isNullOrEmpty() && caso in 1..5) {
+            log("Sesión existente: cargando atributos…")
+            userinfo(guardado)
+        }
     }
 
     private fun descripcion(c: Int): String = when (c) {
@@ -404,10 +417,57 @@ class CasoActivity : AppCompatActivity() {
                 conn.setRequestProperty("Authorization", "Bearer $accessToken")
                 val text = conn.inputStream.bufferedReader().readText()
                 log("UserInfo: $text")
+                mostrarAtributos(text)
             } catch (e: Exception) {
                 log("Error UserInfo: ${e.message}")
             }
         }
+    }
+
+    /** Muestra los atributos personales de la sesión (UserInfo + claims del ID token, incluido ci). */
+    private fun mostrarAtributos(userinfoJson: String) {
+        val sb = StringBuilder("\n—— Atributos personales ——")
+        try {
+            val ui = JSONObject(userinfoJson)
+            val etiquetas = listOf(
+                "name" to "Nombre", "given_name" to "Nombre(s)", "family_name" to "Apellidos",
+                "preferred_username" to "Usuario", "email" to "Correo", "ci" to "CI",
+                "sub" to "Identificador (sub)"
+            )
+            for ((clave, etiqueta) in etiquetas) {
+                if (ui.has(clave)) sb.append("\n$etiqueta: ${ui.optString(clave)}")
+            }
+            val idToken = Lab.tokenStore(this).getString("id_token", null)
+            if (!idToken.isNullOrEmpty()) {
+                val payload = idToken.split(".").getOrNull(1)
+                if (payload != null) {
+                    val claims = JSONObject(
+                        String(android.util.Base64.decode(payload, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP))
+                    )
+                    if (claims.has("ci") && !ui.has("ci")) sb.append("\nCI (ID token): ${claims.optString("ci")}")
+                    if (claims.has("acr")) sb.append("\nNivel de aseguramiento (acr): ${claims.optString("acr")}")
+                    if (claims.has("auth_time")) sb.append("\nHora de autenticación: ${claims.optLong("auth_time")}")
+                }
+            }
+        } catch (e: Exception) {
+            sb.append("\n(No se pudieron leer los atributos: ${e.message})")
+        }
+        log(sb.toString())
+        runOnUiThread { btnSalir.visibility = android.view.View.VISIBLE }
+    }
+
+    /** Cierra la sesión en el IdP (end session) y borra los tokens guardados. */
+    private fun cerrarSesion() {
+        val idToken = Lab.tokenStore(this).getString("id_token", null)
+        Lab.tokenStore(this).edit().clear().apply()
+        runOnUiThread { btnSalir.visibility = android.view.View.GONE }
+        val url = buildString {
+            append("${Lab.issuer(this@CasoActivity)}/protocol/openid-connect/logout")
+            append("?post_logout_redirect_uri=${URLEncoder.encode(Lab.REDIRECT, "UTF-8")}")
+            if (!idToken.isNullOrEmpty()) append("&id_token_hint=$idToken")
+        }
+        log("Sesión cerrada localmente. Cerrando también en el IdP…")
+        CustomTabsIntent.Builder().build().launchUrl(this, Uri.parse(url))
     }
 
     override fun onDestroy() {

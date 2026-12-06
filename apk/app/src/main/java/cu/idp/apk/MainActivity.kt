@@ -16,7 +16,7 @@ import androidx.security.crypto.MasterKey
 object Lab {
     const val ISSUER_DEFECTO = "http://localhost:8080/realms/idp"
     const val CLIENT_ID = "apk"
-    const val REDIRECT = "cu.wallet.app:/oauth2callback"
+    const val REDIRECT = "cu.idp.apk:/oauth2callback"
 
     // Clientes de laboratorio para CIBA / backend (secretos solo de laboratorio)
     const val CIBA_CLIENT = "apk-ciba"
