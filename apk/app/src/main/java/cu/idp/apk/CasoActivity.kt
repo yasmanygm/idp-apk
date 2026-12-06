@@ -2,8 +2,12 @@ package cu.idp.apk
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
+import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -20,7 +24,6 @@ import net.openid.appauth.AuthorizationResponse
 import net.openid.appauth.AuthorizationService
 import net.openid.appauth.AuthorizationServiceConfiguration
 import net.openid.appauth.ResponseTypeValues
-import net.openid.appauth.TokenRequest
 import org.json.JSONObject
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
@@ -33,10 +36,12 @@ import kotlin.concurrent.thread
  * Casos 1-4: navegador del sistema (AppAuth / Custom Tabs).
  * Caso 5: desbloqueo biométrico de tokens guardados.
  * Casos 6-9 y 11: llamadas HTTP directas a los endpoints del IdP.
+ * Tras autenticar muestra siempre los atributos personales y el cierre de sesión.
  */
 class CasoActivity : AppCompatActivity() {
 
     private lateinit var salida: TextView
+    private lateinit var tarjetaAtributos: LinearLayout
     private lateinit var btnSalir: Button
     private var authService: AuthorizationService? = null
     private var caso: Int = 1
@@ -44,26 +49,73 @@ class CasoActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         caso = intent.getIntExtra("caso", 1)
-
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(48, 48, 48, 48)
-        }
+        val ctx = this
         val info = CASOS.first { it.numero == caso }
-        layout.addView(TextView(this).apply {
-            text = "Caso ${info.numero}: ${info.titulo} [${info.etiqueta}]"
-            textSize = 18f
-        })
 
-        val userInput = EditText(this).apply { hint = "Usuario"; setText("ciudadano") }
-        val passInput = EditText(this).apply {
+        val raiz = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Ui.FONDO)
+            setPadding(Ui.dp(ctx, 16), Ui.dp(ctx, 16), Ui.dp(ctx, 16), Ui.dp(ctx, 24))
+        }
+
+        // Cabecera del caso
+        val cabecera = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.degradadoCabecera(ctx)
+            setPadding(Ui.dp(ctx, 20), Ui.dp(ctx, 18), Ui.dp(ctx, 20), Ui.dp(ctx, 18))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = Ui.dp(ctx, 14) }
+        }
+        cabecera.addView(TextView(ctx).apply {
+            text = "Caso ${info.numero}"
+            textSize = 12f
+            setTextColor(0xFFE0E7FF.toInt())
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        })
+        cabecera.addView(TextView(ctx).apply {
+            text = info.titulo
+            textSize = 20f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        })
+        cabecera.addView(Ui.chip(ctx, info.etiqueta).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = Ui.dp(ctx, 8) }
+        })
+        raiz.addView(cabecera)
+
+        // Descripción
+        val tarjetaDesc = Ui.tarjeta(ctx)
+        tarjetaDesc.addView(Ui.texto(ctx, descripcion(caso), 14f, Ui.TEXTO))
+        tarjetaDesc.addView(Ui.texto(ctx, "Issuer: ${Lab.issuer(ctx)}", 12f).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = Ui.dp(ctx, 6) }
+        })
+        raiz.addView(tarjetaDesc)
+
+        // Campos del anti-ejemplo ROPC
+        val userInput = EditText(ctx).apply {
+            hint = "Usuario"; setText("ciudadano")
+            background = Ui.fondoRedondeado(Color.WHITE, 10, ctx)
+            setPadding(Ui.dp(ctx, 12), Ui.dp(ctx, 10), Ui.dp(ctx, 12), Ui.dp(ctx, 10))
+        }
+        val passInput = EditText(ctx).apply {
             hint = "Contraseña"; setText("ciudadano")
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            background = Ui.fondoRedondeado(Color.WHITE, 10, ctx)
+            setPadding(Ui.dp(ctx, 12), Ui.dp(ctx, 10), Ui.dp(ctx, 12), Ui.dp(ctx, 10))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = Ui.dp(ctx, 8); bottomMargin = Ui.dp(ctx, 8) }
         }
-        if (caso == 9) { layout.addView(userInput); layout.addView(passInput) }
+        if (caso == 9) { raiz.addView(userInput); raiz.addView(passInput) }
 
-        val boton = Button(this).apply {
+        // Botón principal
+        val boton = Button(ctx).apply {
             text = when (caso) {
                 1 -> "Iniciar sesión (Code + PKCE)"
                 2 -> "Registrar WebAuthn y entrar"
@@ -77,6 +129,14 @@ class CasoActivity : AppCompatActivity() {
                 11 -> "Pedir token de servicio (Client Credentials)"
                 else -> "Ejecutar"
             }
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            background = Ui.degradadoBoton(ctx)
+            setPadding(Ui.dp(ctx, 16), Ui.dp(ctx, 14), Ui.dp(ctx, 16), Ui.dp(ctx, 14))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = Ui.dp(ctx, 12) }
             setOnClickListener {
                 when (caso) {
                     1 -> flujoNavegador(registrations = false, kcAction = null)
@@ -92,23 +152,45 @@ class CasoActivity : AppCompatActivity() {
                 }
             }
         }
-        layout.addView(boton)
+        raiz.addView(boton)
 
-        btnSalir = Button(this).apply {
+        // Tarjeta de atributos personales (visible tras autenticar)
+        tarjetaAtributos = Ui.tarjeta(ctx).apply { visibility = View.GONE }
+        raiz.addView(tarjetaAtributos)
+
+        btnSalir = Button(ctx).apply {
             text = "Cerrar sesión"
-            visibility = android.view.View.GONE
+            textSize = 15f
+            setTextColor(Ui.PELIGRO)
+            background = Ui.fondoRedondeado(Color.WHITE, 14, ctx)
+            setPadding(Ui.dp(ctx, 16), Ui.dp(ctx, 12), Ui.dp(ctx, 16), Ui.dp(ctx, 12))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = Ui.dp(ctx, 12) }
+            visibility = View.GONE
             setOnClickListener { cerrarSesion() }
         }
-        layout.addView(btnSalir)
+        raiz.addView(btnSalir)
 
-        salida = TextView(this).apply { textSize = 13f }
-        val scroll = ScrollView(this).apply { addView(salida) }
-        layout.addView(scroll)
-        setContentView(layout)
+        // Panel de registro técnico
+        raiz.addView(Ui.titulo(ctx, "Registro técnico", 14f).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = Ui.dp(ctx, 8) }
+        })
+        salida = TextView(ctx).apply {
+            textSize = 12f
+            setTextColor(0xFFE2E8F0.toInt())
+            typeface = Typeface.MONOSPACE
+            background = Ui.fondoRedondeado(0xFF0F172A.toInt(), 14, ctx)
+            setPadding(Ui.dp(ctx, 14), Ui.dp(ctx, 12), Ui.dp(ctx, 14), Ui.dp(ctx, 12))
+        }
+        raiz.addView(salida)
 
-        log("Issuer: ${Lab.issuer(this)}")
-        log(descripcion(caso))
-        val guardado = Lab.tokenStore(this).getString("access_token", null)
+        setContentView(ScrollView(ctx).apply { addView(raiz) })
+
+        log("Caso ${info.numero} listo.")
+        val guardado = Lab.tokenStore(ctx).getString("access_token", null)
         if (!guardado.isNullOrEmpty() && caso in 1..5) {
             log("Sesión existente: cargando atributos…")
             userinfo(guardado)
@@ -424,43 +506,98 @@ class CasoActivity : AppCompatActivity() {
         }
     }
 
-    /** Muestra los atributos personales de la sesión (UserInfo + claims del ID token, incluido ci). */
+    /** Rellena la tarjeta de atributos personales (UserInfo + claims del ID token, incluido ci). */
     private fun mostrarAtributos(userinfoJson: String) {
-        val sb = StringBuilder("\n—— Atributos personales ——")
-        try {
-            val ui = JSONObject(userinfoJson)
-            val etiquetas = listOf(
-                "name" to "Nombre", "given_name" to "Nombre(s)", "family_name" to "Apellidos",
-                "preferred_username" to "Usuario", "email" to "Correo", "ci" to "CI",
-                "sub" to "Identificador (sub)"
-            )
-            for ((clave, etiqueta) in etiquetas) {
-                if (ui.has(clave)) sb.append("\n$etiqueta: ${ui.optString(clave)}")
-            }
-            val idToken = Lab.tokenStore(this).getString("id_token", null)
-            if (!idToken.isNullOrEmpty()) {
-                val payload = idToken.split(".").getOrNull(1)
-                if (payload != null) {
-                    val claims = JSONObject(
-                        String(android.util.Base64.decode(payload, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP))
-                    )
-                    if (claims.has("ci") && !ui.has("ci")) sb.append("\nCI (ID token): ${claims.optString("ci")}")
-                    if (claims.has("acr")) sb.append("\nNivel de aseguramiento (acr): ${claims.optString("acr")}")
-                    if (claims.has("auth_time")) sb.append("\nHora de autenticación: ${claims.optLong("auth_time")}")
+        val ctx = this
+        runOnUiThread {
+            try {
+                val ui = JSONObject(userinfoJson)
+                tarjetaAtributos.removeAllViews()
+
+                val nombre = ui.optString("name").ifEmpty { ui.optString("preferred_username", "—") }
+                val iniciales = nombre.split(" ").filter { it.isNotEmpty() }
+                    .take(2).joinToString("") { it.first().uppercase() }.ifEmpty { "?" }
+
+                val filaCabecera = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
                 }
+                filaCabecera.addView(TextView(ctx).apply {
+                    text = iniciales
+                    textSize = 18f
+                    setTextColor(Color.WHITE)
+                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                    gravity = Gravity.CENTER
+                    background = Ui.circulo(Ui.ACENTO)
+                    layoutParams = LinearLayout.LayoutParams(Ui.dp(ctx, 52), Ui.dp(ctx, 52))
+                })
+                val textos = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                    ).apply { leftMargin = Ui.dp(ctx, 12) }
+                }
+                textos.addView(Ui.titulo(ctx, nombre, 18f))
+                textos.addView(Ui.texto(ctx, "@${ui.optString("preferred_username", "—")}", 13f))
+                filaCabecera.addView(textos)
+                tarjetaAtributos.addView(filaCabecera)
+
+                tarjetaAtributos.addView(Ui.titulo(ctx, "Atributos personales", 14f).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = Ui.dp(ctx, 14); bottomMargin = Ui.dp(ctx, 6) }
+                })
+
+                fun fila(etiqueta: String, valor: String) {
+                    val f = LinearLayout(ctx).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        setPadding(0, Ui.dp(ctx, 6), 0, Ui.dp(ctx, 6))
+                    }
+                    f.addView(Ui.texto(ctx, etiqueta, 13f).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    })
+                    f.addView(Ui.texto(ctx, valor, 14f, Ui.TEXTO).apply {
+                        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                        gravity = Gravity.END
+                    })
+                    tarjetaAtributos.addView(f)
+                }
+
+                if (ui.has("ci")) fila("CI", ui.optString("ci"))
+                if (ui.has("email")) fila("Correo", ui.optString("email"))
+                if (ui.has("given_name")) fila("Nombre(s)", ui.optString("given_name"))
+                if (ui.has("family_name")) fila("Apellidos", ui.optString("family_name"))
+                if (ui.has("sub")) fila("Identificador (sub)", ui.optString("sub").take(18) + "…")
+
+                val idToken = Lab.tokenStore(ctx).getString("id_token", null)
+                if (!idToken.isNullOrEmpty()) {
+                    val payload = idToken.split(".").getOrNull(1)
+                    if (payload != null) {
+                        val claims = JSONObject(
+                            String(android.util.Base64.decode(payload, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP))
+                        )
+                        if (claims.has("ci") && !ui.has("ci")) fila("CI (ID token)", claims.optString("ci"))
+                        if (claims.has("acr")) fila("Nivel de aseguramiento", claims.optString("acr"))
+                        if (claims.has("auth_time")) fila("Hora de autenticación", claims.optLong("auth_time").toString())
+                    }
+                }
+
+                tarjetaAtributos.visibility = View.VISIBLE
+                btnSalir.visibility = View.VISIBLE
+            } catch (e: Exception) {
+                log("No se pudieron leer los atributos: ${e.message}")
             }
-        } catch (e: Exception) {
-            sb.append("\n(No se pudieron leer los atributos: ${e.message})")
         }
-        log(sb.toString())
-        runOnUiThread { btnSalir.visibility = android.view.View.VISIBLE }
     }
 
     /** Cierra la sesión en el IdP (end session) y borra los tokens guardados. */
     private fun cerrarSesion() {
         val idToken = Lab.tokenStore(this).getString("id_token", null)
         Lab.tokenStore(this).edit().clear().apply()
-        runOnUiThread { btnSalir.visibility = android.view.View.GONE }
+        runOnUiThread {
+            tarjetaAtributos.visibility = View.GONE
+            btnSalir.visibility = View.GONE
+        }
         val url = buildString {
             append("${Lab.issuer(this@CasoActivity)}/protocol/openid-connect/logout")
             append("?post_logout_redirect_uri=${URLEncoder.encode(Lab.REDIRECT, "UTF-8")}")
