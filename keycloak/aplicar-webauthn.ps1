@@ -33,7 +33,7 @@ foreach ($provId in @('auth-username-password-form','webauthn-authenticator-pass
 # 2c) Quitar el subflujo Conditional OTP de forms: en 17.0.1 su condición
 # "user configured" se evalúa sin usuario identificado y provoca NPE
 $execs = Invoke-RestMethod -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20forms/executions" -Headers $h
-foreach ($ex in ($execs | Where-Object { $_.authenticationFlow -and $_.level -eq 0 })) {
+foreach ($ex in ($execs | Where-Object { $_.authenticationFlow -and $_.level -eq 0 -and $_.displayName -like '*Conditional OTP*' })) {
     Invoke-RestMethod -Method Delete -Uri "$base/admin/realms/idp/authentication/executions/$($ex.id)" -Headers $h | Out-Null
     Write-Host "Subflujo condicional eliminado: $($ex.displayName)"
 }
@@ -48,12 +48,41 @@ if ($wa) {
     Write-Host 'WebAuthn Passwordless movido a la primera posición'
 }
 
-# 2e) Sin Username Form: un REQUIRED junto a ALTERNATIVE hace que Keycloak ignore las alternativas
+# 2e) Estructura válida en 17.0.1: Username Form REQUIRED + subflujo CONDITIONAL con las alternativas
+# (REQUIRED y ALTERNATIVE en el mismo nivel hacen que Keycloak ignore las alternativas)
 $execs = Invoke-RestMethod -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20forms/executions" -Headers $h
-foreach ($ex in ($execs | Where-Object { $_.providerId -eq 'auth-username-form' })) {
+foreach ($ex in ($execs | Where-Object { $_.providerId -in @('auth-username-form','webauthn-authenticator-passwordless','auth-username-password-form') -and $_.level -eq 0 })) {
     Invoke-RestMethod -Method Delete -Uri "$base/admin/realms/idp/authentication/executions/$($ex.id)" -Headers $h | Out-Null
-    Write-Host 'Username Form eliminado (las alternativas quedan activas)'
 }
+if (-not ($execs | Where-Object { $_.displayName -eq 'browser-webauthn alternativas' })) {
+    Invoke-RestMethod -Method Post -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20forms/executions/flow" -Headers $h -ContentType 'application/json' -Body '{"alias":"browser-webauthn alternativas","type":"basic-flow","provider":"registration-page-form","description":"WebAuthn o contrasena"}' | Out-Null
+    Write-Host 'Subflujo de alternativas creado'
+}
+Invoke-RestMethod -Method Post -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20forms/executions/execution" -Headers $h -ContentType 'application/json' -Body '{"provider":"auth-username-form"}' | Out-Null
+$execs = Invoke-RestMethod -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20forms/executions" -Headers $h
+$uf = $execs | Where-Object { $_.providerId -eq 'auth-username-form' }
+$uf.requirement = 'REQUIRED'
+Invoke-RestMethod -Method Put -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20forms/executions" -Headers $h -ContentType 'application/json' -Body ($uf | ConvertTo-Json -Depth 5) | Out-Null
+1..5 | ForEach-Object { Invoke-RestMethod -Method Post -Uri "$base/admin/realms/idp/authentication/executions/$($uf.id)/raise-priority" -Headers $h | Out-Null }
+$sub = $execs | Where-Object { $_.displayName -eq 'browser-webauthn alternativas' }
+if ($sub.requirement -ne 'CONDITIONAL') {
+    $sub.requirement = 'CONDITIONAL'
+    Invoke-RestMethod -Method Put -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20forms/executions" -Headers $h -ContentType 'application/json' -Body ($sub | ConvertTo-Json -Depth 5) | Out-Null
+}
+$alts = Invoke-RestMethod -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20alternativas/executions" -Headers $h
+foreach ($provId in @('webauthn-authenticator-passwordless','auth-username-password-form')) {
+    if (-not ($alts | Where-Object { $_.providerId -eq $provId })) {
+        Invoke-RestMethod -Method Post -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20alternativas/executions/execution" -Headers $h -ContentType 'application/json' -Body (@{provider=$provId} | ConvertTo-Json) | Out-Null
+    }
+}
+$alts = Invoke-RestMethod -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20alternativas/executions" -Headers $h
+foreach ($ex in $alts) {
+    if ($ex.requirement -ne 'ALTERNATIVE') {
+        $ex.requirement = 'ALTERNATIVE'
+        Invoke-RestMethod -Method Put -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20alternativas/executions" -Headers $h -ContentType 'application/json' -Body ($ex | ConvertTo-Json -Depth 5) | Out-Null
+    }
+}
+Write-Host 'Estructura: Username Form REQUIRED + alternativas (WebAuthn, contrasena)'
 
 # 3) Activar la acción requerida de registro WebAuthn Passwordless
 $ras = Invoke-RestMethod -Uri "$base/admin/realms/idp/authentication/required-actions" -Headers $h
