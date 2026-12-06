@@ -28,6 +28,7 @@ import kotlin.concurrent.thread
 class WebViewActivity : AppCompatActivity() {
 
     private lateinit var salida: TextView
+    private lateinit var webView: WebView
     private var verifier: String = ""
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -53,7 +54,7 @@ class WebViewActivity : AppCompatActivity() {
             "&redirect_uri=${URLEncoder.encode(Lab.REDIRECT, "UTF-8")}" +
             "&code_challenge=$challenge&code_challenge_method=S256"
 
-        val webView = WebView(this).apply {
+        webView = WebView(this).apply {
             settings.javaScriptEnabled = true
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -76,6 +77,46 @@ class WebViewActivity : AppCompatActivity() {
 
     private fun log(msg: String) {
         runOnUiThread { salida.append("\n$msg") }
+    }
+
+    /** Tras el login: oculta el WebView y muestra atributos + JSON del token. */
+    private fun mostrarAtributos(accessToken: String) {
+        thread {
+            try {
+                val conn = URL("${Lab.issuer(this)}/protocol/openid-connect/userinfo")
+                    .openConnection() as HttpURLConnection
+                conn.setRequestProperty("Authorization", "Bearer $accessToken")
+                val text = conn.inputStream.bufferedReader().readText()
+                val u = JSONObject(text)
+                val payload = accessToken.split(".").getOrNull(1)
+                val jwtJson = try {
+                    JSONObject(String(Base64.decode(payload, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP))).toString(2)
+                } catch (e: Exception) { "(sin payload)" }
+                runOnUiThread {
+                    webView.visibility = android.view.View.GONE
+                    salida.text = buildString {
+                        appendLine("Login por WebView OK (recuerda: no recomendado).")
+                        appendLine()
+                        appendLine("Atributos personales:")
+                        appendLine("Nombre: ${u.optString("name")}")
+                        appendLine("Usuario: ${u.optString("preferred_username")}")
+                        appendLine("CI: ${u.optString("ci")}")
+                        appendLine("Correo: ${u.optString("email")}")
+                        appendLine("Nombre(s): ${u.optString("given_name")}")
+                        appendLine("Apellido(s): ${u.optString("family_name")}")
+                        appendLine("sub: ${u.optString("sub")}")
+                        appendLine()
+                        appendLine("UserInfo (JSON):")
+                        appendLine(u.toString(2))
+                        appendLine()
+                        appendLine("Access token (JSON):")
+                        appendLine(jwtJson)
+                    }
+                }
+            } catch (e: Exception) {
+                log("Error UserInfo: ${e.message}")
+            }
+        }
     }
 
     private fun generarVerifier(): String {
@@ -119,6 +160,7 @@ class WebViewActivity : AppCompatActivity() {
                         .putString("id_token", j.optString("id_token"))
                         .apply()
                     log("Login por WebView OK (recuerda: no recomendado).")
+                    mostrarAtributos(j.optString("access_token"))
                 }
             } catch (e: Exception) {
                 log("Error WebView: ${e.message}")
