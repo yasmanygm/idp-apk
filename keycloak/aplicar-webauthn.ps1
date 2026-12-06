@@ -30,12 +30,12 @@ foreach ($provId in @('auth-username-password-form','webauthn-authenticator-pass
     }
 }
 
-# 2c) Quitar "Condition - user configured" del nivel del subflujo forms:
-# en 17.0.1 se evalúa sin usuario identificado y provoca NPE (StorageId.isLocalStorage)
+# 2c) Quitar el subflujo Conditional OTP de forms: en 17.0.1 su condición
+# "user configured" se evalúa sin usuario identificado y provoca NPE
 $execs = Invoke-RestMethod -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20forms/executions" -Headers $h
-foreach ($ex in ($execs | Where-Object { $_.providerId -eq 'condition-user-configured' -and $_.level -eq 0 })) {
+foreach ($ex in ($execs | Where-Object { $_.authenticationFlow -and $_.level -eq 0 })) {
     Invoke-RestMethod -Method Delete -Uri "$base/admin/realms/idp/authentication/executions/$($ex.id)" -Headers $h | Out-Null
-    Write-Host 'Condition - user configured eliminada del subflujo forms'
+    Write-Host "Subflujo condicional eliminado: $($ex.displayName)"
 }
 
 # 3) Activar la acción requerida de registro WebAuthn Passwordless
