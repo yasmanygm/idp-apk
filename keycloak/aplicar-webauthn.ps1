@@ -82,6 +82,22 @@ if ($ra) {
     Write-Host "Acción requerida $($ra.alias) registrada y activada"
 }
 
-# 4) Enlazar el flujo como flujo de navegador del realm
+# 4) Política WebAuthn Passwordless (la importación del realm en 17.0.1 no la aplica: se pone por API)
+$politica = @{
+    webAuthnPolicyPasswordlessRpEntityName = 'IdP Laboratorio'
+    webAuthnPolicyPasswordlessSignatureAlgorithms = @('ES256','RS256')
+    webAuthnPolicyPasswordlessRpId = 'localhost'
+    webAuthnPolicyPasswordlessAttestationConveyancePreference = 'none'
+    webAuthnPolicyPasswordlessAuthenticatorAttachment = 'platform'
+    webAuthnPolicyPasswordlessRequireResidentKey = 'Yes'
+    webAuthnPolicyPasswordlessUserVerificationRequirement = 'required'
+    webAuthnPolicyPasswordlessCreateTimeout = 0
+    webAuthnPolicyPasswordlessAvoidSameAuthenticatorRegister = $false
+    webAuthnPolicyPasswordlessAcceptableAaguids = @()
+}
+Invoke-RestMethod -Method Put -Uri "$base/admin/realms/idp" -Headers $h -ContentType 'application/json' -Body ($politica | ConvertTo-Json -Depth 5) | Out-Null
+Write-Host 'Política WebAuthn Passwordless aplicada (UV required, resident key, rpId localhost)'
+
+# 5) Enlazar el flujo como flujo de navegador del realm
 Invoke-RestMethod -Method Put -Uri "$base/admin/realms/idp" -Headers $h -ContentType 'application/json' -Body '{"browserFlow":"browser-webauthn"}' | Out-Null
 Write-Host 'browserFlow = browser-webauthn. Caso 2 listo para probar.'
