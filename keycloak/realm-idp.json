@@ -249,21 +249,6 @@
       "config": {}
     }
   ],
-  "webAuthnPolicyPasswordless": {
-    "rpEntityName": "IdP Laboratorio",
-    "signatureAlgorithms": [
-      "ES256",
-      "RS256"
-    ],
-    "rpId": "localhost",
-    "attestationConveyancePreference": "none",
-    "authenticatorAttachment": "platform",
-    "requireResidentKey": "Yes",
-    "userVerificationRequirement": "required",
-    "createTimeout": 0,
-    "avoidSameAuthenticatorRegister": false,
-    "acceptableAaguids": []
-  },
   "smtpServer": {
     "host": "mailpit",
     "port": "1025",
@@ -273,7 +258,6 @@
     "starttls": "false",
     "auth": "false"
   },
-  "userProfileEnabled": true,
   "components": {
     "org.keycloak.userprofile.UserProfileProvider": [
       {
@@ -287,5 +271,21 @@
         }
       }
     ]
+  },
+  "webAuthnPolicyPasswordlessRpEntityName": "IdP Laboratorio",
+  "webAuthnPolicyPasswordlessSignatureAlgorithms": [
+    "ES256",
+    "RS256"
+  ],
+  "webAuthnPolicyPasswordlessRpId": "localhost",
+  "webAuthnPolicyPasswordlessAttestationConveyancePreference": "none",
+  "webAuthnPolicyPasswordlessAuthenticatorAttachment": "platform",
+  "webAuthnPolicyPasswordlessRequireResidentKey": "Yes",
+  "webAuthnPolicyPasswordlessUserVerificationRequirement": "required",
+  "webAuthnPolicyPasswordlessCreateTimeout": 0,
+  "webAuthnPolicyPasswordlessAvoidSameAuthenticatorRegister": false,
+  "webAuthnPolicyPasswordlessAcceptableAaguids": [],
+  "attributes": {
+    "userProfileEnabled": "true"
   }
 }
