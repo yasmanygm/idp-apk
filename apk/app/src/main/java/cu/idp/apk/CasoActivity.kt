@@ -127,7 +127,7 @@ class CasoActivity : AppCompatActivity() {
         val boton = Button(ctx).apply {
             text = when (caso) {
                 1 -> "Iniciar sesión (Code + PKCE)"
-                2 -> "Registrar WebAuthn y entrar"
+                2 -> "Entrar sin contraseña (WebAuthn)"
                 3 -> "Crear cuenta nueva"
                 4 -> "Recuperar contraseña"
                 5 -> "Desbloquear con biometría y usar token"
@@ -149,7 +149,7 @@ class CasoActivity : AppCompatActivity() {
             setOnClickListener {
                 when (caso) {
                     1 -> flujoNavegador(registrations = false, kcAction = null)
-                    2 -> flujoNavegador(registrations = false, kcAction = "webauthn-register-passwordless")
+                    2 -> flujoNavegador(registrations = false, kcAction = null)
                     3 -> flujoNavegador(registrations = true, kcAction = null)
                     4 -> recuperar()
                     5 -> biometria()
@@ -162,6 +162,23 @@ class CasoActivity : AppCompatActivity() {
             }
         }
         raiz.addView(boton)
+
+        if (caso == 2) {
+            raiz.addView(Button(ctx).apply {
+                text = "Registrar credencial WebAuthn"
+                textSize = 14f
+                setTextColor(Ui.PRIMARIO)
+                background = Ui.fondoRedondeado(0xFFE0E7FF.toInt(), 12, ctx)
+                setPadding(Ui.dp(ctx, 16), Ui.dp(ctx, 10), Ui.dp(ctx, 16), Ui.dp(ctx, 10))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = Ui.dp(ctx, 12) }
+                setOnClickListener {
+                    log("Registro WebAuthn: tras iniciar sesión se pedirá la credencial.")
+                    flujoNavegador(registrations = false, kcAction = "webauthn-register-passwordless")
+                }
+            })
+        }
 
         // Sección de atributos personales (recogible; visible tras autenticar)
         tarjetaAtributos = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
