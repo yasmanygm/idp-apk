@@ -54,7 +54,7 @@ val CASOS = listOf(
     Caso(2, "WebAuthn passwordless (17: flujo personalizado)", "RECOMENDADO"),
     Caso(5, "Desbloqueo local con biometría", "RECOMENDADO"),
     Caso(6, "Device Flow", "SOLO SIN NAVEGADOR"),
-    Caso(7, "CIBA: aprobación desacoplada", "APROBACIONES"),
+    Caso(7, "CIBA: APK dispositivo de aprobación", "APROBACIONES"),
     Caso(9, "ROPC / Direct Access Grants", "NO RECOMENDADO"),
     Caso(10, "WebView embebido", "NO RECOMENDADO")
 )

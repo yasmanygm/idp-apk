@@ -498,26 +498,15 @@ postForm("${'$'}issuer/protocol/openid-connect/auth/device",
 // sondear el token con device_code hasta authorization_pending = false
 """.trimIndent()
         7 -> """
-// CIBA 1) petición backchannel con mensaje de operación
-val (c, t) = postForm("${'$'}issuer/protocol/openid-connect/ext/ciba/auth",
-  mapOf("scope" to "openid profile email", "login_hint" to "ciudadano",
-        "binding_message" to "Aprobar acceso…"),
-  basicAuth = "apk-ciba" to "ciba-secret")
-val authReqId = JSONObject(t).getString("auth_req_id")
-val interval = JSONObject(t).optInt("interval", 5)
+// CIBA: la APK es el dispositivo de aprobación (no pide ni recibe tokens)
+// 1) escuchar solicitudes pendientes (simula el canal push)
+val (c, t) = getJson("${'$'}issuer/ciba-lab/pending")
+val lista = JSONArray(t)  // [{authReqId, user, bindingMessage, ...}]
 
-// 2) verificar la solicitud y mostrar la tarjeta en el teléfono
-getJson("${'$'}issuer/ciba-lab/pending/${'$'}authReqId")
-// botones «Aprobar en este teléfono» / «Denegar»:
-postVacio("${'$'}issuer/ciba-lab/approve/${'$'}authReqId")
-postVacio("${'$'}issuer/ciba-lab/deny/${'$'}authReqId")
-
-// 3) sondeo del token hasta la decisión
-postForm("${'$'}issuer/protocol/openid-connect/token",
-  mapOf("grant_type" to "urn:openid:params:grant-type:ciba",
-        "auth_req_id" to authReqId),
-  basicAuth = "apk-ciba" to "ciba-secret")
-// authorization_pending: seguir · access_denied: detener
+// 2) mostrar la tarjeta con el mensaje de operación y decidir
+postVacio("${'$'}issuer/ciba-lab/approve/${'$'}authReqId")  // aprobar
+postVacio("${'$'}issuer/ciba-lab/deny/${'$'}authReqId")     // denegar
+// El sistema que pidió recoge los tokens por sondeo (solicitar-ciba.ps1)
 """.trimIndent()
         8 -> """
 // Token Exchange (vía backend confidencial)
@@ -553,7 +542,7 @@ postForm("${'$'}issuer/protocol/openid-connect/token",
         4 -> "Abre el flujo reset-credentials del IdP en el navegador del sistema."
         5 -> "Tras un login del Caso 1, los tokens quedan cifrados en Keystore; la biometría del teléfono los desbloquea localmente."
         6 -> "La app muestra un código de usuario; la persona lo introduce en otro dispositivo y la app sondea el token."
-        7 -> "CIBA: la app pide aprobación con mensaje de operación (cliente confidencial apk-ciba, modo poll). La solicitud se aprueba o deniega en este mismo teléfono mediante el canal de laboratorio del IdP (/ciba-lab); el sondeo recoge los tokens tras la decisión."
+        7 -> "CIBA con la APK como dispositivo de aprobación: otro sistema (en el laboratorio, solicitar-ciba.ps1 en la laptop) pide la aprobación por el canal trasero y esta app solo escucha, muestra el mensaje de operación y decide. Los tokens van al sistema que pidió, nunca a este teléfono. Es el modelo de Cl@ve Móvil o Smart-ID: la app ciudadana aprueba, no inicia sesión."
         8 -> "Token Exchange: el token del Caso 1 se intercambia por uno de menor alcance usando el cliente backend."
         9 -> "NO RECOMENDADO: la contraseña se teclea en la app. Se incluye solo como anti-ejemplo documentado."
         11 -> "SOLO BACKEND: token de servicio sin persona. Se ejecuta aquí solo para documentar el flujo."
