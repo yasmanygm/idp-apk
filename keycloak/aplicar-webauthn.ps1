@@ -24,10 +24,16 @@ if (-not ($execs | Where-Object { $_.providerId -eq 'webauthn-authenticator-pass
 } else { Write-Host 'WebAuthn Passwordless ya estaba en el flujo' }
 
 # 3) Activar la acción requerida de registro WebAuthn Passwordless
-$ra = Invoke-RestMethod -Uri "$base/admin/realms/idp/authentication/required-actions/webauthn-register-passwordless" -Headers $h
-$ra.enabled = $true
-Invoke-RestMethod -Method Put -Uri "$base/admin/realms/idp/authentication/required-actions/webauthn-register-passwordless" -Headers $h -ContentType 'application/json' -Body ($ra | ConvertTo-Json -Depth 5) | Out-Null
-Write-Host 'Acción requerida webauthn-register-passwordless activada'
+$ras = Invoke-RestMethod -Uri "$base/admin/realms/idp/authentication/required-actions" -Headers $h
+$ra = $ras | Where-Object { $_.providerId -eq 'webauthn-register-passwordless' }
+if ($ra) {
+    $ra.enabled = $true
+    Invoke-RestMethod -Method Put -Uri "$base/admin/realms/idp/authentication/required-actions/$($ra.alias)" -Headers $h -ContentType 'application/json' -Body ($ra | ConvertTo-Json -Depth 5) | Out-Null
+    Write-Host "Acción requerida $($ra.alias) activada"
+} else {
+    Write-Host 'No se encontró la acción webauthn-register-passwordless. Acciones disponibles:'
+    $ras | ForEach-Object { Write-Host " - $($_.alias) ($($_.providerId))" }
+}
 
 # 4) Enlazar el flujo como flujo de navegador del realm
 Invoke-RestMethod -Method Put -Uri "$base/admin/realms/idp" -Headers $h -ContentType 'application/json' -Body '{"browserFlow":"browser-webauthn"}' | Out-Null
