@@ -57,8 +57,7 @@ val CASOS = listOf(
     Caso(7, "CIBA: aprobación desacoplada", "APROBACIONES"),
     Caso(8, "Token Exchange (vía backend)", "BACKEND"),
     Caso(9, "ROPC / Direct Access Grants", "NO RECOMENDADO"),
-    Caso(10, "WebView embebido", "NO RECOMENDADO"),
-    Caso(11, "Client Credentials", "SOLO BACKEND")
+    Caso(10, "WebView embebido", "NO RECOMENDADO")
 )
 
 class MainActivity : AppCompatActivity() {
@@ -140,8 +139,9 @@ class MainActivity : AppCompatActivity() {
             ).apply { bottomMargin = Ui.dp(ctx, 10) }
         })
 
-        // Tarjetas de casos
-        for (caso in CASOS) {
+        // Tarjetas de casos (numeración visible secuencial, sin saltos)
+        for ((indice, caso) in CASOS.withIndex()) {
+            val numeroVisible = indice + 1
             val tarjeta = LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -160,11 +160,12 @@ class MainActivity : AppCompatActivity() {
                     } else {
                         Intent(ctx, CasoActivity::class.java).putExtra("caso", caso.numero)
                     }
+                    intent.putExtra("numeroVisible", numeroVisible)
                     startActivity(intent)
                 }
             }
             tarjeta.addView(TextView(ctx).apply {
-                text = caso.numero.toString()
+                text = numeroVisible.toString()
                 textSize = 16f
                 setTextColor(Color.WHITE)
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)

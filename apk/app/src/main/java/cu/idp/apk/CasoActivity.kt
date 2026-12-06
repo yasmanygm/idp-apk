@@ -87,7 +87,7 @@ class CasoActivity : AppCompatActivity() {
             ).apply { bottomMargin = Ui.dp(ctx, 14) }
         }
         cabecera.addView(TextView(ctx).apply {
-            text = "Caso ${info.numero}"
+            text = "Caso ${intent.getIntExtra("numeroVisible", info.numero)}"
             textSize = 12f
             setTextColor(0xFFE0E7FF.toInt())
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
@@ -401,7 +401,7 @@ class CasoActivity : AppCompatActivity() {
 
         setContentView(ScrollView(ctx).apply { addView(raiz) })
 
-        log("Caso ${info.numero} listo.")
+        log("Caso ${intent.getIntExtra("numeroVisible", info.numero)} listo.")
         procesarRespuesta(intent)
         val guardado = Lab.tokenStore(ctx).getString("access_token", null)
         if (!guardado.isNullOrEmpty() && caso == 5) {

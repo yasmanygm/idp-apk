@@ -39,7 +39,7 @@ class WebViewActivity : AppCompatActivity() {
             setPadding(32, 32, 32, 32)
         }
         layout.addView(TextView(this).apply {
-            text = "Caso 10: WebView embebido [NO RECOMENDADO]"
+            text = "Caso ${intent.getIntExtra("numeroVisible", 10)}: WebView embebido [NO RECOMENDADO]"
             textSize = 18f
         })
         salida = TextView(this).apply { textSize = 13f }
