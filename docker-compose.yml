@@ -7,6 +7,7 @@ services:
       POSTGRES_USER: keycloak
       POSTGRES_PASSWORD: keycloak
     volumes:
+      # Persistencia: base de datos (realms, clientes, usuarios, flujos...)
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
@@ -28,9 +29,15 @@ services:
       KC_HTTP_ENABLED: "true"
     ports:
       - "8080:8080"
+    volumes:
+      # Persistencia: proveedores SPI y temas personalizados
+      - keycloak-providers:/opt/keycloak/providers
+      - keycloak-themes:/opt/keycloak/themes
     depends_on:
       postgres:
         condition: service_healthy
 
 volumes:
   postgres-data:
+  keycloak-providers:
+  keycloak-themes:
