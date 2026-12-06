@@ -719,8 +719,11 @@ postForm("${'$'}issuer/protocol/openid-connect/token",
                 log("Device authorization ($code): $text")
                 val json = JSONObject(text)
                 val deviceCode = json.getString("device_code")
-                val interval = json.optInt("interval", 5)
+                var interval = json.optInt("interval", 5)
                 log("Introduce el código ${json.getString("user_code")} en ${json.getString("verification_uri")}")
+                json.optString("verification_uri_complete").takeIf { it.isNotEmpty() }?.let {
+                    log("O abre directamente: $it")
+                }
                 while (true) {
                     Thread.sleep(interval * 1000L)
                     val (c2, t2) = postForm(
@@ -737,6 +740,9 @@ postForm("${'$'}issuer/protocol/openid-connect/token",
                         log("Device Flow OK. Access token: ${j.optString("access_token").take(24)}…")
                         userinfo(j.optString("access_token"))
                         break
+                    } else if (t2.contains("slow_down")) {
+                        interval += 5
+                        log("Sondeo demasiado rápido: intervalo a ${interval}s.")
                     } else if (!t2.contains("authorization_pending")) {
                         log("Device Flow detenido ($c2): $t2")
                         break
