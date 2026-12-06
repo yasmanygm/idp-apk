@@ -10,7 +10,7 @@ proceso de autenticación completo.
 | # | Caso | Estado recomendado | Cliente Keycloak |
 |---|---|---|---|
 | 1 | Authorization Code + PKCE en navegador del sistema (Custom Tabs / AppAuth) | **Recomendado (defecto)** | `apk` (público) |
-| 2 | Code + PKCE con passkey/WebAuthn passwordless | Recomendado | `apk` (público) + flujo WebAuthn del realm |
+| 2 | Code + PKCE con WebAuthn passwordless (en 17: sin UI de passkeys integrada; requiere flujo de navegador personalizado con WebAuthn Passwordless + acción requerida de registro) | Recomendado | `apk` (público) + flujo WebAuthn del realm |
 | 3 | Registro de cuenta nueva (flujo de registro del IdP) | Recomendado | `apk` (público) |
 | 4 | Recuperación de contraseña (reset credentials del IdP) | Recomendado | `apk` (público) |
 | 5 | Desbloqueo local con biometría del teléfono (tokens cifrados en Keystore + BiometricPrompt) | Recomendado (tras login) | — (local) |
