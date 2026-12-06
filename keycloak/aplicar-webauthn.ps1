@@ -21,12 +21,12 @@ if (-not ($execs | Where-Object { $_.providerId -eq 'webauthn-authenticator-pass
 
 # 2b) Usuario/contraseña y WebAuthn deben ser ALTERNATIVE para que el login ofrezca elegir
 $execs = Invoke-RestMethod -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20forms/executions" -Headers $h
-foreach ($pid in @('auth-username-password-form','webauthn-authenticator-passwordless')) {
-    $ex = $execs | Where-Object { $_.providerId -eq $pid }
+foreach ($provId in @('auth-username-password-form','webauthn-authenticator-passwordless')) {
+    $ex = $execs | Where-Object { $_.providerId -eq $provId }
     if ($ex -and $ex.requirement -ne 'ALTERNATIVE') {
         $ex.requirement = 'ALTERNATIVE'
         Invoke-RestMethod -Method Put -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20forms/executions" -Headers $h -ContentType 'application/json' -Body ($ex | ConvertTo-Json -Depth 5) | Out-Null
-        Write-Host "$pid -> ALTERNATIVE"
+        Write-Host "$provId -> ALTERNATIVE"
     }
 }
 
