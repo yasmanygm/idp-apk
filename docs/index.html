@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IdP APK Lab — Documentación de casos</title>
+<style>
+:root{--bg:#0f172a;--card:#1e293b;--text:#e2e8f0;--mut:#94a3b8;--acc:#38bdf8;--ok:#22c55e;--mid:#eab308;--bad:#ef4444}
+*{box-sizing:border-box} body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--text);line-height:1.55}
+header{position:sticky;top:0;background:#020617;padding:14px 20px;border-bottom:1px solid #334155;z-index:5}
+header h1{margin:0;font-size:19px} header p{margin:4px 0 0;color:var(--mut);font-size:13px}
+nav{display:flex;flex-wrap:wrap;gap:6px;padding:12px 20px} nav a{color:var(--acc);text-decoration:none;border:1px solid #334155;border-radius:999px;padding:4px 10px;font-size:12px}
+main{max-width:900px;margin:0 auto;padding:0 16px 40px}
+.caso{background:var(--card);border:1px solid #334155;border-radius:12px;padding:18px;margin:18px 0}
+.caso h2{margin:0 0 8px;font-size:17px} .kc{color:var(--mut);font-size:14px}
+.tag{font-size:11px;padding:2px 8px;border-radius:999px;vertical-align:middle}
+.tag.ok{background:#14532d;color:#bbf7d0} .tag.mid{background:#713f12;color:#fde68a} .tag.bad{background:#7f1d1d;color:#fecaca}
+.tabs{display:flex;gap:6px;margin:10px 0 0} .tab{background:#0f172a;color:var(--mut);border:1px solid #334155;border-bottom:none;border-radius:8px 8px 0 0;padding:7px 12px;cursor:pointer;font-size:13px}
+.tab.active{color:var(--text);background:#020617}
+.panel{position:relative;background:#020617;border:1px solid #334155;border-radius:0 8px 8px 8px;padding:14px;overflow-x:auto}
+.hidden{display:none} pre{margin:0} code{font-family:ui-monospace,monospace;font-size:12.5px;white-space:pre}
+.copy{position:absolute;top:8px;right:8px;background:#1e293b;color:var(--acc);border:1px solid #334155;border-radius:6px;padding:3px 9px;cursor:pointer;font-size:12px}
+.intro{background:var(--card);border:1px solid #334155;border-radius:12px;padding:18px;margin:18px 0}
+table{width:100%;border-collapse:collapse;font-size:13px} td,th{border-bottom:1px solid #334155;padding:6px;text-align:left}
+</style></head><body>
+<header><h1>IdP APK Lab — Documentación de casos de integración</h1>
+<p>Keycloak 17 (laboratorio) · APK Kotlin 0.1.0 · código en Kotlin y Dart · repo yasmanygm/idp-apk</p></header>
+<nav><a href="#caso1">1. Code + PKCE en navegador del sistema</a><a href="#caso2">2. WebAuthn passwordless (Keycloak 17)</a><a href="#caso3">3. Registro de cuenta nueva</a><a href="#caso4">4. Recuperación de contraseña</a><a href="#caso5">5. Desbloqueo local con biometría</a><a href="#caso6">6. Device Flow</a><a href="#caso7">7. CIBA: aprobación desacoplada</a><a href="#caso8">8. Token Exchange (vía backend)</a><a href="#caso9">9. ROPC / Direct Access Grants</a><a href="#caso10">10. WebView embebido</a><a href="#caso11">11. Client Credentials</a><a href="#fuente">Código fuente completo</a></nav>
+<main>
+<div class="intro">
+<h2>Cómo probar</h2>
+<p>Keycloak en tu laptop con Docker (<code>docker compose up -d</code>), realm <code>idp</code> importado desde <code>keycloak/realm-idp.json</code>. Teléfono por USB:</p>
+<div class="panel"><button class="copy" onclick="copiar(this)">Copiar</button><pre><code>adb reverse tcp:8080 tcp:8080
+adb install -r IdP-APK-Lab-0.1.0.apk</code></pre></div>
+<p>Issuer por defecto: <code>http://localhost:8080/realms/idp</code> · usuario de prueba: <code>ciudadano / ciudadano</code> · admin: <code>admin / admin</code>.</p>
+<table><tr><th>Cliente</th><th>Tipo</th><th>Casos</th></tr>
+<tr><td><code>apk</code></td><td>Público, PKCE S256, Device Flow</td><td>1, 2, 3, 4, 6, 10</td></tr>
+<tr><td><code>apk-ropc</code></td><td>Público, Direct Access Grants</td><td>9 (anti-ejemplo)</td></tr>
+<tr><td><code>apk-ciba</code></td><td>Confidencial, CIBA poll</td><td>7</td></tr>
+<tr><td><code>apk-backend</code></td><td>Confidencial, service accounts</td><td>8, 11</td></tr></table>
+</div>
+
+<section class="caso" id="caso1">
+  <h2>Caso 1 — Code + PKCE en navegador del sistema <span class="tag ok">RECOMENDADO</span></h2>
+  <p>Authorization Code + PKCE S256 con AppAuth y Custom Tab. La credencial nunca toca la app; el IdP conserva SSO, MFA, registro y recuperación.</p>
+  <p class="kc"><b>Keycloak:</b> Cliente público <code>apk</code>, <code>pkce.code.challenge.method=S256</code>, redirect <code>cu.wallet.app:/oauth2callback</code>.</p>
+  <div class="tabs">
+    <button class="tab active" onclick="tab(this,'kt1')">Kotlin (implementado)</button>
+    <button class="tab" onclick="tab(this,'dart1')">Dart (documentado)</button>
+  </div>
+  <div class="panel" id="kt1"><button class="copy" onclick="copiar(this)">Copiar</button><pre><code>val config = AuthorizationServiceConfiguration(
+    Uri.parse(&quot;$issuer/protocol/openid-connect/auth&quot;),
+    Uri.parse(&quot;$issuer/protocol/openid-connect/token&quot;)
+)
+val request = AuthorizationRequest.Builder(
+    config, &quot;apk&quot;, ResponseTypeValues.CODE, Uri.parse(&quot;cu.wallet.app:/oauth2callback&quot;)
+).setScope(&quot;openid profile email&quot;).build() // PKCE S256 lo genera AppAuth
+
+authService.performAuthorizationRequest(request, completionIntent, completionIntent)
+
+// Al volver:
+val response = AuthorizationResponse.fromIntent(intent)
+authService.performTokenRequest(response.createTokenExchangeRequest()) { tokenResponse, ex -&gt;
+    // tokenResponse.accessToken / refreshToken / idToken
+}</code></pre></div>
+  <div class="panel hidden" id="dart1"><button class="copy" onclick="copiar(this)">Copiar</button><pre><code>import &#x27;package:flutter_appauth/flutter_appauth.dart&#x27;;
+
+const appAuth = FlutterAppAuth();
+
+Future&lt;AuthorizationTokenResponse?&gt; login() async {
+  return appAuth.authorizeAndExchangeCode(
+    AuthorizationTokenRequest(
+      &#x27;apk&#x27;,
+      &#x27;cu.wallet.app:/oauth2callback&#x27;,
+      issuer: &#x27;http://localhost:8080/realms/idp&#x27;,
+      scopes: [&#x27;openid&#x27;, &#x27;profile&#x27;, &#x27;email&#x27;],
+    ),
+  );
+}</code></pre></div>
+</section>
+<section class="caso" id="caso2">
+  <h2>Caso 2 — WebAuthn passwordless (Keycloak 17) <span class="tag ok">RECOMENDADO</span></h2>
+  <p>En 17 no hay UI de passkeys integrada (llega en 26.4). WebAuthn Passwordless sí existe: autenticador con verificación de usuario y clave residente, la base técnica de una passkey. La APK lanza Code + PKCE con kc_action de registro WebAuthn.</p>
+  <p class="kc"><b>Keycloak:</b> Realm: duplicar el flujo <code>browser</code> como <code>browser-webauthn</code>, añadir la ejecución <b>WebAuthn Passwordless</b> como alternativa y la acción requerida <b>Webauthn Register Passwordless</b>; política WebAuthn Passwordless: attestation <code>none</code>, User Verification <code>required</code>, resident key <code>Yes</code>.</p>
+  <div class="tabs">
+    <button class="tab active" onclick="tab(this,'kt2')">Kotlin (implementado)</button>
+    <button class="tab" onclick="tab(this,'dart2')">Dart (documentado)</button>
+  </div>
+  <div class="panel" id="kt2"><button class="copy" onclick="copiar(this)">Copiar</button><pre><code>// Igual que el Caso 1, añadiendo el kc_action de enrolamiento:
+val builder = AuthorizationRequest.Builder(
+    config, &quot;apk&quot;, ResponseTypeValues.CODE, Uri.parse(&quot;cu.wallet.app:/oauth2callback&quot;)
+).setScope(&quot;openid profile email&quot;)
+builder.setAdditionalParameters(mapOf(&quot;kc_action&quot; to &quot;webauthn-register-passwordless&quot;))</code></pre></div>
+  <div class="panel hidden" id="dart2"><button class="copy" onclick="copiar(this)">Copiar</button><pre><code>// flutter_appauth admite parámetros adicionales:
+AuthorizationTokenRequest(
+  &#x27;apk&#x27;, &#x27;cu.wallet.app:/oauth2callback&#x27;,
+  issuer: &#x27;http://localhost:8080/realms/idp&#x27;,
+  scopes: [&#x27;openid&#x27;, &#x27;profile&#x27;, &#x27;email&#x27;],
+  additionalParameters: {&#x27;kc_action&#x27;: &#x27;webauthn-register-passwordless&#x27;},
+)</code></pre></div>
+</section>
+<section class="caso" id="caso3">
+  <h2>Caso 3 — Registro de cuenta nueva <span class="tag ok">RECOMENDADO</span></h2>
+  <p>Keycloak 17 expone el registro en <code>/protocol/openid-connect/registrations</code>. La APK lo abre en el navegador del sistema con AppAuth usando ese endpoint como authorization endpoint.</p>
+  <p class="kc"><b>Keycloak:</b> Realm con <code>registrationAllowed=true</code>. En 26.x este endpoint se sustituye por <code>prompt=create</code>.</p>
+  <div class="tabs">
+    <button class="tab active" onclick="tab(this,'kt3')">Kotlin (implementado)</button>
+    <button class="tab" onclick="tab(this,'dart3')">Dart (documentado)</button>
+  </div>
+  <div class="panel" id="kt3"><button class="copy" onclick="copiar(this)">Copiar</button><pre><code>val config = AuthorizationServiceConfiguration(
+    Uri.parse(&quot;$issuer/protocol/openid-connect/registrations&quot;),
+    Uri.parse(&quot;$issuer/protocol/openid-connect/token&quot;)
+)
+// AuthorizationRequest igual que el Caso 1</code></pre></div>
+  <div class="panel hidden" id="dart3"><button class="copy" onclick="copiar(this)">Copiar</button><pre><code>// Con flutter_appauth: serviceConfiguration con
+// authorizationEndpoint = &#x27;$issuer/protocol/openid-connect/registrations&#x27;</code></pre></div>
+</section>
+<section class="caso" id="caso4">
+  <h2>Caso 4 — Recuperación de contraseña <span class="tag ok">RECOMENDADO</span></h2>
+  <p>La APK abre el flujo reset-credentials del IdP en una Custom Tab. La recuperación la gobierna el IdP (correo con enlace), nunca la app.</p>
+  <p class="kc"><b>Keycloak:</b> Realm con <code>resetPasswordAllowed=true</code> y SMTP configurado (en laboratorio, un SMTP de captura).</p>
+  <div class="tabs">
+    <button class="tab active" onclick="tab(this,'kt4')">Kotlin (implementado)</button>
+    <button class="tab" onclick="tab(this,'dart4')">Dart (documentado)</button>
+  </div>
+  <div class="panel" id="kt4"><button class="copy" onclick="copiar(this)">Copiar</button><pre><code>val url = &quot;$issuer/login-actions/reset-credentials?client_id=apk&quot;
+CustomTabsIntent.Builder().build().launchUrl(this, Uri.parse(url))</code></pre></div>
+  <div class="panel hidden" id="dart4"><button class="copy" onclick="copiar(this)">Copiar</button><pre><code>import &#x27;package:url_launcher/url_launcher.dart&#x27;;
+
+Future&lt;void&gt; recuperar() async {
+  final url = Uri.parse(
+    &#x27;http://localhost:8080/realms/idp/login-actions/reset-credentials?client_id=apk&#x27;);
+  await launchUrl(url, mode: LaunchMode.externalApplication);
+}</code></pre></div>
+</section>
+<section class="caso" id="caso5">
+  <h2>Caso 5 — Desbloqueo local con biometría <span class="tag ok">RECOMENDADO</span></h2>
+  <p>Tras el Caso 1, los tokens se guardan cifrados con Android Keystore (AES-256-GCM). BiometricPrompt desbloquea su uso localmente; la biometría no viaja al IdP ni sustituye al login.</p>
+  <p class="kc"><b>Keycloak:</b> Sin configuración en Keycloak. En Android: <code>androidx.biometric</code> + <code>EncryptedSharedPreferences</code>.</p>
+  <div class="tabs">
+    <button class="tab active" onclick="tab(this,'kt5')">Kotlin (implementado)</button>
+    <button class="tab" onclick="tab(this,'dart5')">Dart (documentado)</button>
+  </div>
+  <div class="panel" id="kt5"><button class="copy" onclick="copiar(this)">Copiar</button><pre><code>val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this), callback)
+prompt.authenticate(
+    BiometricPrompt.PromptInfo.Builder()
+        .setTitle(&quot;Desbloquear sesión&quot;)
+        .setSubtitle(&quot;Confirma tu identidad para usar el token guardado&quot;)
+        .setNegativeButtonText(&quot;Cancelar&quot;)
+        .build()
+)
+// En onAuthenticationSucceeded: leer el token cifrado y llamar a userinfo</code></pre></div>
+  <div class="panel hidden" id="dart5"><button class="copy" onclick="copiar(this)">Copiar</button><pre><code>import &#x27;package:local_auth/local_auth.dart&#x27;;
+
+final auth = LocalAuthentication();
+final ok = await auth.authenticate(
+  localizedReason: &#x27;Confirma tu identidad para usar el token guardado&#x27;,
+);
+// Si ok: leer el token de flutter_secure_storage y usarlo</code></pre></div>
+</section>
+<section class="caso" id="caso6">
+  <h2>Caso 6 — Device Flow <span class="tag mid">SOLO SIN NAVEGADOR</span></h2>
+  <p>La app pide un código de usuario, la persona lo introduce en otro dispositivo y la app sondea el endpoint token hasta obtener los tokens.</p>
+  <p class="kc"><b>Keycloak:</b> Cliente <code>apk</code> con <code>oauth2.device.authorization.grant.enabled=true</code>.</p>
+  <div class="tabs">
+    <button class="tab active" onclick="tab(this,'kt6')">Kotlin (implementado)</button>
+    <button class="tab" onclick="tab(this,'dart6')">Dart (documentado)</button>
+  </div>
+  <div class="panel" id="kt6"><button class="copy" onclick="copiar(this)">Copiar</button><pre><code>val (code, text) = postForm(
+    &quot;$issuer/protocol/openid-connect/auth/device&quot;,
+    mapOf(&quot;client_id&quot; to &quot;apk&quot;, &quot;scope&quot; to &quot;openid profile email&quot;)
+)
+// mostrar user_code y verification_uri; sondear /token cada &quot;interval&quot; s con
+// grant_type=urn:ietf:params:oauth:grant-type:device_code</code></pre></div>
+  <div class="panel hidden" id="dart6"><button class="copy" onclick="copiar(this)">Copiar</button><pre><code>import &#x27;package:http/http.dart&#x27; as http;
+
+Future&lt;http.Response&gt; deviceAuthorization() =&gt; http.post(
+  Uri.parse(&#x27;http://localhost:8080/realms/idp/protocol/openid-connect/auth/device&#x27;),
+  body: {&#x27;client_id&#x27;: &#x27;apk&#x27;, &#x27;scope&#x27;: &#x27;openid profile email&#x27;},
+);
+// Después sondear /token hasta salir de authorization_pending</code></pre></div>
+</section>
+<section class="caso" id="caso7">
+  <h2>Caso 7 — CIBA: aprobación desacoplada <span class="tag mid">APROBACIONES</span></h2>
+  <p>La app pide aprobación con un mensaje de operación; la persona aprueba en su dispositivo de autenticación. Keycloak 17 soporta CIBA (desde 13) en modo poll con clientes confidenciales, pero delega la entrega en el SPI ciba-auth-channel: sin ese SPI desplegado en providers/, el endpoint responde error de canal.</p>
+  <p class="kc"><b>Keycloak:</b> Cliente confidencial <code>apk-ciba</code> (delivery mode poll) + SPI <code>ciba-auth-channel</code> en el volumen <code>keycloak-providers</code>.</p>
+  <div class="tabs">
+    <button class="tab active" onclick="tab(this,'kt7')">Kotlin (implementado)</button>
+    <button class="tab" onclick="tab(this,'dart7')">Dart (documentado)</button>
+  </div>
+  <div class="panel" id="kt7"><button class="copy" onclick="copiar(this)">Copiar</button><pre><code>val (code, text) = postForm(
+    &quot;$issuer/protocol/openid-connect/ext/ciba/auth&quot;,
+    mapOf(
+        &quot;scope&quot; to &quot;openid&quot;,
+        &quot;login_hint&quot; to &quot;ciudadano&quot;,
+        &quot;binding_message&quot; to &quot;Aprobar acceso desde la APK de laboratorio&quot;
+    ),
+    basicAuth = &quot;apk-ciba&quot; to &quot;ciba-secret&quot;
+)
+// sondear /token con grant_type=urn:openid:params:grant-type:ciba y auth_req_id</code></pre></div>
+  <div class="panel hidden" id="dart7"><button class="copy" onclick="copiar(this)">Copiar</button><pre><code>import &#x27;dart:convert&#x27;;
+import &#x27;package:http/http.dart&#x27; as http;
+
+Future&lt;http.Response&gt; ciba() {
+  final cred = base64Encode(utf8.encode(&#x27;apk-ciba:ciba-secret&#x27;));
+  return http.post(
+    Uri.parse(&#x27;http://localhost:8080/realms/idp/protocol/openid-connect/ext/ciba/auth&#x27;),
+    headers: {&#x27;Authorization&#x27;: &#x27;Basic $cred&#x27;},
+    body: {
+      &#x27;scope&#x27;: &#x27;openid&#x27;,
+      &#x27;login_hint&#x27;: &#x27;ciudadano&#x27;,
+      &#x27;binding_message&#x27;: &#x27;Aprobar acceso desde la APK de laboratorio&#x27;,
+    },
+  );
+}</code></pre></div>
+</section>
+<section class="caso" id="caso8">
+  <h2>Caso 8 — Token Exchange (vía backend) <span class="tag mid">BACKEND</span></h2>
+  <p>El token de la APK se intercambia por uno de menor alcance usando el cliente confidencial del backend. En Keycloak 17 (V1) hay que conceder el permiso token-exchange en la consola.</p>
+  <p class="kc"><b>Keycloak:</b> Cliente <code>apk-backend</code>; consola: Clients → apk-backend → Permissions → token-exchange → permitir <code>apk</code>.</p>
+  <div class="tabs">
+    <button class="tab active" onclick="tab(this,'kt8')">Kotlin (implementado)</button>
+    <button class="tab" onclick="tab(this,'dart8')">Dart (documentado)</button>
+  </div>
+  <div class="panel" id="kt8"><button class="copy" onclick="copiar(this)">Copiar</button><pre><code>val (code, text) = postForm(
+    &quot;$issuer/protocol/openid-connect/token&quot;,
+    mapOf(
+        &quot;grant_type&quot; to &quot;urn:ietf:params:oauth:grant-type:token-exchange&quot;,
+        &quot;subject_token&quot; to accessToken,
+        &quot;subject_token_type&quot; to &quot;urn:ietf:params:oauth:token-type:access_token&quot;,
+        &quot;audience&quot; to &quot;apk&quot;
+    ),
+    basicAuth = &quot;apk-backend&quot; to &quot;backend-secret&quot;
+)</code></pre></div>
+  <div class="panel hidden" id="dart8"><button class="copy" onclick="copiar(this)">Copiar</button><pre><code>// Mismo POST form que en Kotlin, con Authorization: Basic
+// base64(&#x27;apk-backend:backend-secret&#x27;) y grant_type token-exchange.</code></pre></div>
+</section>
+<section class="caso" id="caso9">
+  <h2>Caso 9 — ROPC / Direct Access Grants <span class="tag bad">NO RECOMENDADO</span></h2>
+  <p>Anti-ejemplo ejecutable: la contraseña se teclea en la app y la app puede capturarla. Se pierden SSO, MFA, WebAuthn y brokering. RFC 9700: «MUST NOT be used».</p>
+  <p class="kc"><b>Keycloak:</b> Cliente <code>apk-ropc</code> con Direct Access Grants (solo laboratorio).</p>
+  <div class="tabs">
+    <button class="tab active" onclick="tab(this,'kt9')">Kotlin (implementado)</button>
+    <button class="tab" onclick="tab(this,'dart9')">Dart (documentado)</button>
+  </div>
+  <div class="panel" id="kt9"><button class="copy" onclick="copiar(this)">Copiar</button><pre><code>val (code, text) = postForm(
+    &quot;$issuer/protocol/openid-connect/token&quot;,
+    mapOf(
+        &quot;grant_type&quot; to &quot;password&quot;,
+        &quot;client_id&quot; to &quot;apk-ropc&quot;,
+        &quot;username&quot; to user,
+        &quot;password&quot; to pass, // &lt;-- la contraseña pasa por la app: ese es el problema
+        &quot;scope&quot; to &quot;openid&quot;
+    )
+)</code></pre></div>
+  <div class="panel hidden" id="dart9"><button class="copy" onclick="copiar(this)">Copiar</button><pre><code>import &#x27;package:http/http.dart&#x27; as http;
+
+Future&lt;http.Response&gt; ropc(String user, String pass) =&gt; http.post(
+  Uri.parse(&#x27;http://localhost:8080/realms/idp/protocol/openid-connect/token&#x27;),
+  body: {
+    &#x27;grant_type&#x27;: &#x27;password&#x27;,
+    &#x27;client_id&#x27;: &#x27;apk-ropc&#x27;,
+    &#x27;username&#x27;: user,
+    &#x27;password&#x27;: pass,
+    &#x27;scope&#x27;: &#x27;openid&#x27;,
+  },
+);</code></pre></div>
+</section>
+<section class="caso" id="caso10">
+  <h2>Caso 10 — WebView embebido <span class="tag bad">NO RECOMENDADO</span></h2>
+  <p>Anti-ejemplo: la app controla la página de login y puede leer lo tecleado; rompe passkeys, SSO y la confianza del navegador del sistema. Google bloquea OAuth en WebViews desde 2021 (disallowed_useragent).</p>
+  <p class="kc"><b>Keycloak:</b> Mismo cliente <code>apk</code>; la app intercepta el redirect dentro del WebView y genera su propio PKCE.</p>
+  <div class="tabs">
+    <button class="tab active" onclick="tab(this,'kt10')">Kotlin (implementado)</button>
+    <button class="tab" onclick="tab(this,'dart10')">Dart (documentado)</button>
+  </div>
+  <div class="panel" id="kt10"><button class="copy" onclick="copiar(this)">Copiar</button><pre><code>webView.webViewClient = object : WebViewClient() {
+    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+        val u = request.url.toString()
+        if (u.startsWith(&quot;cu.wallet.app:/oauth2callback&quot;)) {
+            val code = Uri.parse(u).getQueryParameter(&quot;code&quot;)
+            // intercambiar el código con el code_verifier generado en la app
+            return true
+        }
+        return false
+    }
+}</code></pre></div>
+  <div class="panel hidden" id="dart10"><button class="copy" onclick="copiar(this)">Copiar</button><pre><code>// Con webview_flutter: NavigationDelegate que intercepta el redirect
+// cu.wallet.app:/oauth2callback y extrae ?code= para el intercambio PKCE.
+// Mismo problema: la app ve la página de login.</code></pre></div>
+</section>
+<section class="caso" id="caso11">
+  <h2>Caso 11 — Client Credentials <span class="tag mid">SOLO BACKEND</span></h2>
+  <p>Token de servicio sin persona. Nunca debe ejecutarse desde una APK real (el secreto no puede protegerse en el dispositivo); se incluye solo para documentar el flujo servicio a servicio.</p>
+  <p class="kc"><b>Keycloak:</b> Cliente confidencial <code>apk-backend</code> con service accounts.</p>
+  <div class="tabs">
+    <button class="tab active" onclick="tab(this,'kt11')">Kotlin (implementado)</button>
+    <button class="tab" onclick="tab(this,'dart11')">Dart (documentado)</button>
+  </div>
+  <div class="panel" id="kt11"><button class="copy" onclick="copiar(this)">Copiar</button><pre><code>val (code, text) = postForm(
+    &quot;$issuer/protocol/openid-connect/token&quot;,
+    mapOf(&quot;grant_type&quot; to &quot;client_credentials&quot;),
+    basicAuth = &quot;apk-backend&quot; to &quot;backend-secret&quot;
+)</code></pre></div>
+  <div class="panel hidden" id="dart11"><button class="copy" onclick="copiar(this)">Copiar</button><pre><code>// POST /token con grant_type=client_credentials y
+// Authorization: Basic base64(&#x27;apk-backend:backend-secret&#x27;)</code></pre></div>
+</section>
+<section class="caso" id="fuente">
+<h2>Código fuente completo (Kotlin)</h2>
+<p>La APK implementa en Kotlin; estos son los archivos completos del repo (<code>apk/app/src/main/java/cu/idp/apk/</code>).</p>
+<h3>MainActivity.kt — pantalla de casos y configuración</h3>
+<div class="panel"><button class="copy" onclick="copiar(this)">Copiar</button><pre><code>package cu.idp.apk
+
+import android.content.Context
+import android.content.Intent
+import android.content.SharedPreferences
+import android.os.Bundle
+import android.widget.ArrayAdapter
+import android.widget.EditText
+import android.widget.ListView
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+
+/** Configuración compartida del laboratorio. */
+object Lab {
+    const val ISSUER_DEFECTO = &quot;http://localhost:8080/realms/idp&quot;
+    const val CLIENT_ID = &quot;apk&quot;
+    const val REDIRECT = &quot;cu.wallet.app:/oauth2callback&quot;
+
+    // Clientes de laboratorio para CIBA / backend (secretos solo de laboratorio)
+    const val CIBA_CLIENT = &quot;apk-ciba&quot;
+    const val CIBA_SECRET = &quot;ciba-secret&quot;
+    const val BACKEND_CLIENT = &quot;apk-backend&quot;
+    const val BACKEND_SECRET = &quot;backend-secret&quot;
+    const val ROPC_CLIENT = &quot;apk-ropc&quot;
+
+    fun prefs(ctx: Context): SharedPreferences =
+        ctx.getSharedPreferences(&quot;lab&quot;, Context.MODE_PRIVATE)
+
+    fun issuer(ctx: Context): String =
+        prefs(ctx).getString(&quot;issuer&quot;, ISSUER_DEFECTO) ?: ISSUER_DEFECTO
+
+    /** Almacén cifrado de tokens (Android Keystore). */
+    fun tokenStore(ctx: Context): SharedPreferences {
+        val masterKey = MasterKey.Builder(ctx)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+            .build()
+        return EncryptedSharedPreferences.create(
+            ctx, &quot;tokens&quot;, masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
+    }
+}
+
+data class Caso(val numero: Int, val titulo: String, val etiqueta: String)
+
+val CASOS = listOf(
+    Caso(1, &quot;Code + PKCE en navegador del sistema&quot;, &quot;RECOMENDADO&quot;),
+    Caso(2, &quot;WebAuthn passwordless (17: flujo personalizado)&quot;, &quot;RECOMENDADO&quot;),
+    Caso(3, &quot;Registro de cuenta nueva&quot;, &quot;RECOMENDADO&quot;),
+    Caso(4, &quot;Recuperación de contraseña&quot;, &quot;RECOMENDADO&quot;),
+    Caso(5, &quot;Desbloqueo local con biometría&quot;, &quot;RECOMENDADO&quot;),
+    Caso(6, &quot;Device Flow&quot;, &quot;SOLO SIN NAVEGADOR&quot;),
+    Caso(7, &quot;CIBA: aprobación desacoplada&quot;, &quot;APROBACIONES&quot;),
+    Caso(8, &quot;Token Exchange (vía backend)&quot;, &quot;BACKEND&quot;),
+    Caso(9, &quot;ROPC / Direct Access Grants&quot;, &quot;NO RECOMENDADO&quot;),
+    Caso(10, &quot;WebView embebido&quot;, &quot;NO RECOMENDADO&quot;),
+    Caso(11, &quot;Client Credentials&quot;, &quot;SOLO BACKEND&quot;)
+)
+
+class MainActivity : AppCompatActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val layout = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(48, 48, 48, 48)
+        }
+
+        val titulo = TextView(this).apply {
+            text = &quot;IdP APK Lab — formas de integración&quot;
+            textSize = 20f
+        }
+        layout.addView(titulo)
+
+        val issuerInput = EditText(this).apply {
+            setText(Lab.issuer(this@MainActivity))
+            hint = &quot;Issuer (realm)&quot;
+        }
+        layout.addView(issuerInput)
+
+        val lista = ListView(this)
+        val textos = CASOS.map { &quot;${it.numero}. ${it.titulo}  [${it.etiqueta}]&quot; }
+        lista.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, textos)
+        lista.setOnItemClickListener { _, _, pos, _ -&gt;
+            Lab.prefs(this).edit().putString(&quot;issuer&quot;, issuerInput.text.toString().trim()).apply()
+            val caso = CASOS[pos]
+            val intent = if (caso.numero == 10) {
+                Intent(this, WebViewActivity::class.java)
+            } else {
+                Intent(this, CasoActivity::class.java).putExtra(&quot;caso&quot;, caso.numero)
+            }
+            startActivity(intent)
+        }
+        layout.addView(lista)
+
+        setContentView(layout)
+    }
+}
+</code></pre></div>
+<h3>CasoActivity.kt — ejecución de los casos 1–9 y 11</h3>
+<div class="panel"><button class="copy" onclick="copiar(this)">Copiar</button><pre><code>package cu.idp.apk
+
+import android.app.PendingIntent
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.browser.customtabs.CustomTabsIntent
+import androidx.core.content.ContextCompat
+import net.openid.appauth.AuthorizationException
+import net.openid.appauth.AuthorizationRequest
+import net.openid.appauth.AuthorizationResponse
+import net.openid.appauth.AuthorizationService
+import net.openid.appauth.AuthorizationServiceConfiguration
+import net.openid.appauth.ResponseTypeValues
+import net.openid.appauth.TokenRequest
+import org.json.JSONObject
+import java.io.OutputStreamWriter
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import kotlin.concurrent.thread
+
+/**
+ * Ejecuta el caso escogido en la pantalla inicial.
+ * Casos 1-4: navegador del sistema (AppAuth / Custom Tabs).
+ * Caso 5: desbloqueo biométrico de tokens guardados.
+ * Casos 6-9 y 11: llamadas HTTP directas a los endpoints del IdP.
+ */
+class CasoActivity : AppCompatActivity() {
+
+    private lateinit var salida: TextView
+    private var authService: AuthorizationService? = null
+    private var caso: Int = 1
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        caso = intent.getIntExtra(&quot;caso&quot;, 1)
+
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 48, 48, 48)
+        }
+        val info = CASOS.first { it.numero == caso }
+        layout.addView(TextView(this).apply {
+            text = &quot;Caso ${info.numero}: ${info.titulo} [${info.etiqueta}]&quot;
+            textSize = 18f
+        })
+
+        val userInput = EditText(this).apply { hint = &quot;Usuario&quot;; setText(&quot;ciudadano&quot;) }
+        val passInput = EditText(this).apply {
+            hint = &quot;Contraseña&quot;; setText(&quot;ciudadano&quot;)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        if (caso == 9) { layout.addView(userInput); layout.addView(passInput) }
+
+        val boton = Button(this).apply {
+            text = when (caso) {
+                1 -&gt; &quot;Iniciar sesión (Code + PKCE)&quot;
+                2 -&gt; &quot;Registrar WebAuthn y entrar&quot;
+                3 -&gt; &quot;Crear cuenta nueva&quot;
+                4 -&gt; &quot;Recuperar contraseña&quot;
+                5 -&gt; &quot;Desbloquear con biometría y usar token&quot;
+                6 -&gt; &quot;Iniciar Device Flow&quot;
+                7 -&gt; &quot;Solicitar aprobación CIBA&quot;
+                8 -&gt; &quot;Intercambiar token (Token Exchange)&quot;
+                9 -&gt; &quot;Entrar con usuario y contraseña (ROPC)&quot;
+                11 -&gt; &quot;Pedir token de servicio (Client Credentials)&quot;
+                else -&gt; &quot;Ejecutar&quot;
+            }
+            setOnClickListener {
+                when (caso) {
+                    1 -&gt; flujoNavegador(registrations = false, kcAction = null)
+                    2 -&gt; flujoNavegador(registrations = false, kcAction = &quot;webauthn-register-passwordless&quot;)
+                    3 -&gt; flujoNavegador(registrations = true, kcAction = null)
+                    4 -&gt; recuperar()
+                    5 -&gt; biometria()
+                    6 -&gt; deviceFlow()
+                    7 -&gt; ciba()
+                    8 -&gt; tokenExchange()
+                    9 -&gt; ropc(userInput.text.toString(), passInput.text.toString())
+                    11 -&gt; clientCredentials()
+                }
+            }
+        }
+        layout.addView(boton)
+
+        salida = TextView(this).apply { textSize = 13f }
+        val scroll = ScrollView(this).apply { addView(salida) }
+        layout.addView(scroll)
+        setContentView(layout)
+
+        log(&quot;Issuer: ${Lab.issuer(this)}&quot;)
+        log(descripcion(caso))
+    }
+
+    private fun descripcion(c: Int): String = when (c) {
+        1 -&gt; &quot;Authorization Code + PKCE S256 en Custom Tab. La credencial nunca toca la app.&quot;
+        2 -&gt; &quot;En Keycloak 17 no hay UI de passkeys: se usa WebAuthn Passwordless con kc_action de registro. Requiere el flujo WebAuthn configurado en el realm (ver docs/casos/2-webauthn).&quot;
+        3 -&gt; &quot;Abre el endpoint /registrations del IdP (forma propia de Keycloak 17) en el navegador del sistema.&quot;
+        4 -&gt; &quot;Abre el flujo reset-credentials del IdP en el navegador del sistema.&quot;
+        5 -&gt; &quot;Tras un login del Caso 1, los tokens quedan cifrados en Keystore; la biometría del teléfono los desbloquea localmente.&quot;
+        6 -&gt; &quot;La app muestra un código de usuario; la persona lo introduce en otro dispositivo y la app sondea el token.&quot;
+        7 -&gt; &quot;CIBA: la app pide aprobación con mensaje de operación (cliente confidencial apk-ciba, modo poll). La aprobación llega por el canal SPI del IdP.&quot;
+        8 -&gt; &quot;Token Exchange: el token del Caso 1 se intercambia por uno de menor alcance usando el cliente backend.&quot;
+        9 -&gt; &quot;NO RECOMENDADO: la contraseña se teclea en la app. Se incluye solo como anti-ejemplo documentado.&quot;
+        11 -&gt; &quot;SOLO BACKEND: token de servicio sin persona. Se ejecuta aquí solo para documentar el flujo.&quot;
+        else -&gt; &quot;&quot;
+    }
+
+    private fun log(msg: String) {
+        runOnUiThread { salida.append(&quot;\n$msg&quot;) }
+    }
+
+    // ---------- Casos 1-3: navegador del sistema con AppAuth ----------
+
+    private fun flujoNavegador(registrations: Boolean, kcAction: String?) {
+        val issuer = Lab.issuer(this)
+        val config = AuthorizationServiceConfiguration(
+            Uri.parse(&quot;$issuer/protocol/openid-connect/&quot; + if (registrations) &quot;registrations&quot; else &quot;auth&quot;),
+            Uri.parse(&quot;$issuer/protocol/openid-connect/token&quot;),
+            Uri.parse(&quot;$issuer/protocol/openid-connect/registrations&quot;),
+            Uri.parse(&quot;$issuer/protocol/openid-connect/logout&quot;)
+        )
+        val builder = AuthorizationRequest.Builder(
+            config, Lab.CLIENT_ID, ResponseTypeValues.CODE, Uri.parse(Lab.REDIRECT)
+        ).setScope(&quot;openid profile email&quot;)
+        if (kcAction != null) builder.setAdditionalParameters(mapOf(&quot;kc_action&quot; to kcAction))
+        val request = builder.build()
+
+        authService = AuthorizationService(this)
+        val completion = PendingIntent.getActivity(
+            this, 0,
+            Intent(this, CasoActivity::class.java).putExtra(&quot;caso&quot;, caso)
+                .setAction(&quot;AUTH_COMPLETE&quot;),
+            PendingIntent.FLAG_MUTABLE
+        )
+        log(&quot;Abriendo navegador del sistema…&quot;)
+        authService!!.performAuthorizationRequest(request, completion, completion)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val response = AuthorizationResponse.fromIntent(intent)
+        val ex = AuthorizationException.fromIntent(intent)
+        if (response != null) {
+            log(&quot;Código recibido. Intercambiando por tokens (PKCE)…&quot;)
+            authService?.performTokenRequest(response.createTokenExchangeRequest()) { tokenResponse, tokenEx -&gt;
+                if (tokenResponse != null) {
+                    guardarTokens(tokenResponse.accessToken, tokenResponse.refreshToken, tokenResponse.idToken)
+                    log(&quot;Login OK. Access token: ${tokenResponse.accessToken?.take(24)}…&quot;)
+                    log(&quot;ID token: ${tokenResponse.idToken?.take(24)}…&quot;)
+                    userinfo(tokenResponse.accessToken)
+                } else {
+                    log(&quot;Error de token: ${tokenEx?.error} ${tokenEx?.errorDescription}&quot;)
+                }
+            }
+        } else if (ex != null) {
+            log(&quot;Error de autorización: ${ex.error} ${ex.errorDescription}&quot;)
+        }
+    }
+
+    // ---------- Caso 4: recuperación ----------
+
+    private fun recuperar() {
+        val url = &quot;${Lab.issuer(this)}/login-actions/reset-credentials?client_id=${Lab.CLIENT_ID}&quot;
+        log(&quot;Abriendo recuperación en el navegador: $url&quot;)
+        CustomTabsIntent.Builder().build().launchUrl(this, Uri.parse(url))
+    }
+
+    // ---------- Caso 5: biometría local ----------
+
+    private fun biometria() {
+        val can = BiometricManager.from(this)
+            .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+        if (can != BiometricManager.BIOMETRIC_SUCCESS) {
+            log(&quot;Biometría no disponible en este dispositivo (código $can).&quot;)
+            return
+        }
+        val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this),
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    val token = Lab.tokenStore(this@CasoActivity).getString(&quot;access_token&quot;, null)
+                    if (token == null) {
+                        log(&quot;No hay token guardado: haz primero el Caso 1.&quot;)
+                    } else {
+                        log(&quot;Biometría OK. Usando el token guardado…&quot;)
+                        userinfo(token)
+                    }
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    log(&quot;Error biométrico: $errString&quot;)
+                }
+            })
+        prompt.authenticate(
+            BiometricPrompt.PromptInfo.Builder()
+                .setTitle(&quot;Desbloquear sesión&quot;)
+                .setSubtitle(&quot;Confirma tu identidad para usar el token guardado&quot;)
+                .setNegativeButtonText(&quot;Cancelar&quot;)
+                .build()
+        )
+    }
+
+    // ---------- Casos HTTP directos ----------
+
+    private fun postForm(url: String, params: Map&lt;String, String&gt;, basicAuth: Pair&lt;String, String&gt;? = null): Pair&lt;Int, String&gt; {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.requestMethod = &quot;POST&quot;
+        conn.doOutput = true
+        conn.setRequestProperty(&quot;Content-Type&quot;, &quot;application/x-www-form-urlencoded&quot;)
+        if (basicAuth != null) {
+            val cred = android.util.Base64.encodeToString(
+                &quot;${basicAuth.first}:${basicAuth.second}&quot;.toByteArray(), android.util.Base64.NO_WRAP
+            )
+            conn.setRequestProperty(&quot;Authorization&quot;, &quot;Basic $cred&quot;)
+        }
+        val body = params.entries.joinToString(&quot;&amp;&quot;) {
+            &quot;${URLEncoder.encode(it.key, &quot;UTF-8&quot;)}=${URLEncoder.encode(it.value, &quot;UTF-8&quot;)}&quot;
+        }
+        OutputStreamWriter(conn.outputStream).use { it.write(body) }
+        val code = conn.responseCode
+        val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
+            ?.bufferedReader()?.readText() ?: &quot;&quot;
+        return code to text
+    }
+
+    private fun deviceFlow() {
+        thread {
+            try {
+                val issuer = Lab.issuer(this)
+                val (code, text) = postForm(
+                    &quot;$issuer/protocol/openid-connect/auth/device&quot;,
+                    mapOf(&quot;client_id&quot; to Lab.CLIENT_ID, &quot;scope&quot; to &quot;openid profile email&quot;)
+                )
+                log(&quot;Device authorization ($code): $text&quot;)
+                val json = JSONObject(text)
+                val deviceCode = json.getString(&quot;device_code&quot;)
+                val interval = json.optInt(&quot;interval&quot;, 5)
+                log(&quot;Introduce el código ${json.getString(&quot;user_code&quot;)} en ${json.getString(&quot;verification_uri&quot;)}&quot;)
+                while (true) {
+                    Thread.sleep(interval * 1000L)
+                    val (c2, t2) = postForm(
+                        &quot;$issuer/protocol/openid-connect/token&quot;,
+                        mapOf(
+                            &quot;grant_type&quot; to &quot;urn:ietf:params:oauth:grant-type:device_code&quot;,
+                            &quot;device_code&quot; to deviceCode,
+                            &quot;client_id&quot; to Lab.CLIENT_ID
+                        )
+                    )
+                    if (c2 == 200) {
+                        val j = JSONObject(t2)
+                        guardarTokens(j.optString(&quot;access_token&quot;), j.optString(&quot;refresh_token&quot;), j.optString(&quot;id_token&quot;))
+                        log(&quot;Device Flow OK. Access token: ${j.optString(&quot;access_token&quot;).take(24)}…&quot;)
+                        userinfo(j.optString(&quot;access_token&quot;))
+                        break
+                    } else if (!t2.contains(&quot;authorization_pending&quot;)) {
+                        log(&quot;Device Flow detenido ($c2): $t2&quot;)
+                        break
+                    }
+                }
+            } catch (e: Exception) {
+                log(&quot;Error Device Flow: ${e.message}&quot;)
+            }
+        }
+    }
+
+    private fun ciba() {
+        thread {
+            try {
+                val issuer = Lab.issuer(this)
+                val (code, text) = postForm(
+                    &quot;$issuer/protocol/openid-connect/ext/ciba/auth&quot;,
+                    mapOf(
+                        &quot;scope&quot; to &quot;openid&quot;,
+                        &quot;login_hint&quot; to &quot;ciudadano&quot;,
+                        &quot;binding_message&quot; to &quot;Aprobar acceso desde la APK de laboratorio&quot;
+                    ),
+                    basicAuth = Lab.CIBA_CLIENT to Lab.CIBA_SECRET
+                )
+                log(&quot;CIBA backchannel ($code): $text&quot;)
+                if (code != 200) return@thread
+                val authReqId = JSONObject(text).getString(&quot;auth_req_id&quot;)
+                log(&quot;Esperando aprobación (poll)…&quot;)
+                while (true) {
+                    Thread.sleep(5000)
+                    val (c2, t2) = postForm(
+                        &quot;$issuer/protocol/openid-connect/token&quot;,
+                        mapOf(
+                            &quot;grant_type&quot; to &quot;urn:openid:params:grant-type:ciba&quot;,
+                            &quot;auth_req_id&quot; to authReqId
+                        ),
+                        basicAuth = Lab.CIBA_CLIENT to Lab.CIBA_SECRET
+                    )
+                    if (c2 == 200) {
+                        log(&quot;CIBA OK: $t2&quot;)
+                        break
+                    } else if (!t2.contains(&quot;authorization_pending&quot;)) {
+                        log(&quot;CIBA detenido ($c2): $t2&quot;)
+                        break
+                    }
+                }
+            } catch (e: Exception) {
+                log(&quot;Error CIBA: ${e.message}&quot;)
+            }
+        }
+    }
+
+    private fun tokenExchange() {
+        thread {
+            try {
+                val token = Lab.tokenStore(this).getString(&quot;access_token&quot;, null)
+                if (token == null) {
+                    log(&quot;No hay token guardado: haz primero el Caso 1.&quot;)
+                    return@thread
+                }
+                val issuer = Lab.issuer(this)
+                val (code, text) = postForm(
+                    &quot;$issuer/protocol/openid-connect/token&quot;,
+                    mapOf(
+                        &quot;grant_type&quot; to &quot;urn:ietf:params:oauth:grant-type:token-exchange&quot;,
+                        &quot;subject_token&quot; to token,
+                        &quot;subject_token_type&quot; to &quot;urn:ietf:params:oauth:token-type:access_token&quot;,
+                        &quot;audience&quot; to &quot;apk&quot;
+                    ),
+                    basicAuth = Lab.BACKEND_CLIENT to Lab.BACKEND_SECRET
+                )
+                log(&quot;Token Exchange ($code): $text&quot;)
+            } catch (e: Exception) {
+                log(&quot;Error Token Exchange: ${e.message}&quot;)
+            }
+        }
+    }
+
+    private fun ropc(user: String, pass: String) {
+        thread {
+            try {
+                log(&quot;NO RECOMENDADO: la contraseña viaja desde la app (anti-ejemplo).&quot;)
+                val issuer = Lab.issuer(this)
+                val (code, text) = postForm(
+                    &quot;$issuer/protocol/openid-connect/token&quot;,
+                    mapOf(
+                        &quot;grant_type&quot; to &quot;password&quot;,
+                        &quot;client_id&quot; to Lab.ROPC_CLIENT,
+                        &quot;username&quot; to user,
+                        &quot;password&quot; to pass,
+                        &quot;scope&quot; to &quot;openid&quot;
+                    )
+                )
+                log(&quot;ROPC ($code): $text&quot;)
+                if (code == 200) {
+                    val j = JSONObject(text)
+                    guardarTokens(j.optString(&quot;access_token&quot;), j.optString(&quot;refresh_token&quot;), j.optString(&quot;id_token&quot;))
+                    userinfo(j.optString(&quot;access_token&quot;))
+                }
+            } catch (e: Exception) {
+                log(&quot;Error ROPC: ${e.message}&quot;)
+            }
+        }
+    }
+
+    private fun clientCredentials() {
+        thread {
+            try {
+                log(&quot;SOLO BACKEND: token de servicio sin persona (documentado).&quot;)
+                val issuer = Lab.issuer(this)
+                val (code, text) = postForm(
+                    &quot;$issuer/protocol/openid-connect/token&quot;,
+                    mapOf(&quot;grant_type&quot; to &quot;client_credentials&quot;),
+                    basicAuth = Lab.BACKEND_CLIENT to Lab.BACKEND_SECRET
+                )
+                log(&quot;Client Credentials ($code): $text&quot;)
+            } catch (e: Exception) {
+                log(&quot;Error Client Credentials: ${e.message}&quot;)
+            }
+        }
+    }
+
+    // ---------- Utilidades ----------
+
+    private fun guardarTokens(access: String?, refresh: String?, id: String?) {
+        Lab.tokenStore(this).edit()
+            .putString(&quot;access_token&quot;, access)
+            .putString(&quot;refresh_token&quot;, refresh)
+            .putString(&quot;id_token&quot;, id)
+            .apply()
+        log(&quot;Tokens guardados cifrados en Keystore.&quot;)
+    }
+
+    private fun userinfo(accessToken: String?) {
+        if (accessToken.isNullOrEmpty()) return
+        thread {
+            try {
+                val conn = URL(&quot;${Lab.issuer(this)}/protocol/openid-connect/userinfo&quot;)
+                    .openConnection() as HttpURLConnection
+                conn.setRequestProperty(&quot;Authorization&quot;, &quot;Bearer $accessToken&quot;)
+                val text = conn.inputStream.bufferedReader().readText()
+                log(&quot;UserInfo: $text&quot;)
+            } catch (e: Exception) {
+                log(&quot;Error UserInfo: ${e.message}&quot;)
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        authService?.dispose()
+        super.onDestroy()
+    }
+}
+</code></pre></div>
+<h3>WebViewActivity.kt — Caso 10</h3>
+<div class="panel"><button class="copy" onclick="copiar(this)">Copiar</button><pre><code>package cu.idp.apk
+
+import android.annotation.SuppressLint
+import android.net.Uri
+import android.os.Bundle
+import android.util.Base64
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import org.json.JSONObject
+import java.io.OutputStreamWriter
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.security.MessageDigest
+import java.security.SecureRandom
+import kotlin.concurrent.thread
+
+/**
+ * Caso 10 — WebView embebido. NO RECOMENDADO (anti-ejemplo documentado):
+ * la app controla la página de login, puede leer lo tecleado y rompe
+ * passkeys, SSO y la confianza del navegador del sistema.
+ * Se implementa solo para comparar con el Caso 1.
+ */
+class WebViewActivity : AppCompatActivity() {
+
+    private lateinit var salida: TextView
+    private var verifier: String = &quot;&quot;
+
+    @SuppressLint(&quot;SetJavaScriptEnabled&quot;)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(32, 32, 32, 32)
+        }
+        layout.addView(TextView(this).apply {
+            text = &quot;Caso 10: WebView embebido [NO RECOMENDADO]&quot;
+            textSize = 18f
+        })
+        salida = TextView(this).apply { textSize = 13f }
+        layout.addView(salida)
+
+        verifier = generarVerifier()
+        val challenge = desafioS256(verifier)
+        val issuer = Lab.issuer(this)
+        val url = &quot;$issuer/protocol/openid-connect/auth&quot; +
+            &quot;?client_id=${Lab.CLIENT_ID}&amp;response_type=code&amp;scope=openid%20profile%20email&quot; +
+            &quot;&amp;redirect_uri=${URLEncoder.encode(Lab.REDIRECT, &quot;UTF-8&quot;)}&quot; +
+            &quot;&amp;code_challenge=$challenge&amp;code_challenge_method=S256&quot;
+
+        val webView = WebView(this).apply {
+            settings.javaScriptEnabled = true
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    val u = request.url.toString()
+                    if (u.startsWith(Lab.REDIRECT)) {
+                        val code = Uri.parse(u).getQueryParameter(&quot;code&quot;)
+                        log(&quot;Código interceptado en el WebView. Intercambiando (PKCE)…&quot;)
+                        if (code != null) intercambiar(code)
+                        return true
+                    }
+                    return false
+                }
+            }
+            loadUrl(url)
+        }
+        layout.addView(webView)
+        setContentView(layout)
+        log(&quot;Login dentro de un WebView: la app ve la página y podría leer las credenciales.&quot;)
+    }
+
+    private fun log(msg: String) {
+        runOnUiThread { salida.append(&quot;\n$msg&quot;) }
+    }
+
+    private fun generarVerifier(): String {
+        val bytes = ByteArray(32)
+        SecureRandom().nextBytes(bytes)
+        return Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+    }
+
+    private fun desafioS256(verifier: String): String {
+        val digest = MessageDigest.getInstance(&quot;SHA-256&quot;).digest(verifier.toByteArray())
+        return Base64.encodeToString(digest, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+    }
+
+    private fun intercambiar(code: String) {
+        thread {
+            try {
+                val issuer = Lab.issuer(this)
+                val conn = URL(&quot;$issuer/protocol/openid-connect/token&quot;)
+                    .openConnection() as HttpURLConnection
+                conn.requestMethod = &quot;POST&quot;
+                conn.doOutput = true
+                conn.setRequestProperty(&quot;Content-Type&quot;, &quot;application/x-www-form-urlencoded&quot;)
+                val body = listOf(
+                    &quot;grant_type&quot; to &quot;authorization_code&quot;,
+                    &quot;client_id&quot; to Lab.CLIENT_ID,
+                    &quot;code&quot; to code,
+                    &quot;redirect_uri&quot; to Lab.REDIRECT,
+                    &quot;code_verifier&quot; to verifier
+                ).joinToString(&quot;&amp;&quot;) {
+                    &quot;${URLEncoder.encode(it.first, &quot;UTF-8&quot;)}=${URLEncoder.encode(it.second, &quot;UTF-8&quot;)}&quot;
+                }
+                OutputStreamWriter(conn.outputStream).use { it.write(body) }
+                val text = (if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream)
+                    ?.bufferedReader()?.readText() ?: &quot;&quot;
+                log(&quot;Token (${conn.responseCode}): $text&quot;)
+                if (conn.responseCode == 200) {
+                    val j = JSONObject(text)
+                    Lab.tokenStore(this).edit()
+                        .putString(&quot;access_token&quot;, j.optString(&quot;access_token&quot;))
+                        .putString(&quot;refresh_token&quot;, j.optString(&quot;refresh_token&quot;))
+                        .putString(&quot;id_token&quot;, j.optString(&quot;id_token&quot;))
+                        .apply()
+                    log(&quot;Login por WebView OK (recuerda: no recomendado).&quot;)
+                }
+            } catch (e: Exception) {
+                log(&quot;Error WebView: ${e.message}&quot;)
+            }
+        }
+    }
+}
+</code></pre></div>
+</section>
+</main>
+<script>
+function tab(btn,id){const sec=btn.closest('.caso');sec.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));btn.classList.add('active');sec.querySelectorAll('.panel').forEach(p=>p.classList.add('hidden'));document.getElementById(id).classList.remove('hidden');}
+function copiar(btn){const code=btn.parentElement.querySelector('code').innerText;navigator.clipboard.writeText(code).then(()=>{btn.textContent='Copiado';setTimeout(()=>btn.textContent='Copiar',1500);});}
+</script>
+</body></html>
