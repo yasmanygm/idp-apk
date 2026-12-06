@@ -38,6 +38,17 @@ foreach ($ex in ($execs | Where-Object { $_.authenticationFlow -and $_.level -eq
     Write-Host "Subflujo condicional eliminado: $($ex.displayName)"
 }
 
+# 2d) WebAuthn primero: el flujo muestra su página y el navegador ofrece la credencial
+$execs = Invoke-RestMethod -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20forms/executions" -Headers $h
+$wa = $execs | Where-Object { $_.providerId -eq 'webauthn-authenticator-passwordless' }
+$primero = ($execs | Where-Object { $_.level -eq 0 } | Sort-Object priority | Select-Object -First 1)
+if ($wa -and $primero.id -ne $wa.id) {
+    1..5 | ForEach-Object {
+        Invoke-RestMethod -Method Post -Uri "$base/admin/realms/idp/authentication/executions/$($wa.id)/raise-priority" -Headers $h | Out-Null
+    }
+    Write-Host 'WebAuthn Passwordless movido a la primera posición'
+}
+
 # 3) Activar la acción requerida de registro WebAuthn Passwordless
 $ras = Invoke-RestMethod -Uri "$base/admin/realms/idp/authentication/required-actions" -Headers $h
 $ra = $ras | Where-Object { $_.providerId -eq 'webauthn-register-passwordless' }
