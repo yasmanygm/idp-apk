@@ -52,8 +52,6 @@ data class Caso(val numero: Int, val titulo: String, val etiqueta: String)
 val CASOS = listOf(
     Caso(1, "Code + PKCE en navegador del sistema", "RECOMENDADO"),
     Caso(2, "WebAuthn passwordless (17: flujo personalizado)", "RECOMENDADO"),
-    Caso(3, "Registro de cuenta nueva", "RECOMENDADO"),
-    Caso(4, "Recuperación de contraseña", "RECOMENDADO"),
     Caso(5, "Desbloqueo local con biometría", "RECOMENDADO"),
     Caso(6, "Device Flow", "SOLO SIN NAVEGADOR"),
     Caso(7, "CIBA: aprobación desacoplada", "APROBACIONES"),
