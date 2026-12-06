@@ -712,9 +712,15 @@ postForm("${'$'}issuer/protocol/openid-connect/token",
         thread {
             try {
                 val issuer = Lab.issuer(this)
+                val verifier = generarAleatorio()
                 val (code, text) = postForm(
                     "$issuer/protocol/openid-connect/auth/device",
-                    mapOf("client_id" to Lab.CLIENT_ID, "scope" to "openid profile email")
+                    mapOf(
+                        "client_id" to Lab.CLIENT_ID,
+                        "scope" to "openid profile email",
+                        "code_challenge" to desafioS256(verifier),
+                        "code_challenge_method" to "S256"
+                    )
                 )
                 log("Device authorization ($code): $text")
                 val json = JSONObject(text)
@@ -731,7 +737,8 @@ postForm("${'$'}issuer/protocol/openid-connect/token",
                         mapOf(
                             "grant_type" to "urn:ietf:params:oauth:grant-type:device_code",
                             "device_code" to deviceCode,
-                            "client_id" to Lab.CLIENT_ID
+                            "client_id" to Lab.CLIENT_ID,
+                            "code_verifier" to verifier
                         )
                     )
                     if (c2 == 200) {
