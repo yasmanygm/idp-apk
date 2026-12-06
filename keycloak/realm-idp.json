@@ -34,7 +34,8 @@
       "attributes": {
         "pkce.code.challenge.method": "S256",
         "oauth2.device.authorization.grant.enabled": "true",
-        "oauth2.device.polling.interval": "5"
+        "oauth2.device.polling.interval": "5",
+        "post.logout.redirect.uris": "cu.idp.apk:/oauth2callback"
       },
       "protocolMappers": [
         {
@@ -96,7 +97,8 @@
       "attributes": {
         "ciba.backchannel.token.delivery.mode": "poll",
         "ciba.backchannel.auth.request.signing.alg": "none",
-        "ciba.bonding.required": "false"
+        "ciba.bonding.required": "false",
+        "oidc.ciba.grant.enabled": "true"
       }
     },
     {
@@ -172,6 +174,10 @@
   "webAuthnPolicyPasswordlessAvoidSameAuthenticatorRegister": false,
   "webAuthnPolicyPasswordlessAcceptableAaguids": [],
   "attributes": {
-    "userProfileEnabled": "true"
+    "userProfileEnabled": "true",
+    "cibaBackchannelTokenDeliveryMode": "poll",
+    "cibaExpiresIn": "120",
+    "cibaInterval": "5",
+    "cibaAuthRequestedUserHint": "login_hint"
   }
 }
