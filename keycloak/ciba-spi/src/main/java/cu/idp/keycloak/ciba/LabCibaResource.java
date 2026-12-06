@@ -57,6 +57,30 @@ public class LabCibaResource {
         this.realm = session.getContext().getRealm();
     }
 
+    /** Lista las solicitudes pendientes: simula la entrega push al dispositivo del ciudadano. */
+    @GET
+    @Path("pending")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response pendingList() {
+        StringBuilder sb = new StringBuilder("[");
+        boolean first = true;
+        for (LabCibaStore.Pending p : LabCibaStore.listPending()) {
+            if (!first) sb.append(",");
+            first = false;
+            sb.append("{")
+                    .append("\"authReqId\":\"").append(esc(p.authResultId)).append("\",")
+                    .append("\"authResultId\":\"").append(esc(p.authResultId)).append("\",")
+                    .append("\"user\":").append(p.username != null ? "\"" + esc(p.username) + "\"" : "null").append(",")
+                    .append("\"bindingMessage\":").append(p.bindingMessage != null ? "\"" + esc(p.bindingMessage) + "\"" : "null").append(",")
+                    .append("\"clientId\":").append(p.clientId != null ? "\"" + esc(p.clientId) + "\"" : "null").append(",")
+                    .append("\"status\":\"PENDING\",")
+                    .append("\"expiresAt\":").append(p.expiresAtEpochSeconds > 0 ? "\"" + Instant.ofEpochSecond(p.expiresAtEpochSeconds).toString() + "\"" : "null")
+                    .append("}");
+        }
+        sb.append("]");
+        return json(Response.Status.OK, sb.toString());
+    }
+
     @GET
     @Path("pending/{authReqId}")
     @Produces(MediaType.APPLICATION_JSON)

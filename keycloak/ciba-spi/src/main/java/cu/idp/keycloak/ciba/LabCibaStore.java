@@ -64,6 +64,18 @@ public final class LabCibaStore {
         return pending;
     }
 
+    /** Lista las solicitudes pendientes no expiradas (simula el canal push). */
+    public static java.util.List<Pending> listPending() {
+        java.util.List<Pending> out = new java.util.ArrayList<>();
+        long now = System.currentTimeMillis() / 1000L;
+        for (Pending p : BY_AUTH_RESULT_ID.values()) {
+            if (p.status == LabStatus.PENDING && (p.expiresAtEpochSeconds <= 0 || p.expiresAtEpochSeconds > now)) {
+                out.add(p);
+            }
+        }
+        return out;
+    }
+
     /**
      * Busca por authResultId (user code) o por requestId (id del JWT / device code).
      * Devuelve null si no existe o si ya expiró.
