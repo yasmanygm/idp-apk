@@ -40,9 +40,11 @@ $discovery = Invoke-RestMethod -Uri "$BaseUrl/realms/$Realm/.well-known/openid-c
 $basic = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes('apk-ciba:ciba-secret'))
 $headers = @{ Authorization = "Basic $basic" }
 
-# Keycloak 17 limita binding_message a 50 caracteres sin espacios: viaja el
-# codigo del tramite y el importe; la APK lo presenta legible al ciudadano.
-$binding = "PAGO-$tramiteId-$importeTxt"
+# Keycloak 17 limita binding_message a caracteres basicos sin espacios ni
+# puntos: viaja el codigo del tramite y el importe en centavos; la APK lo
+# presenta legible al ciudadano.
+$centavos = [int][Math]::Round($Importe * 100)
+$binding = "PAGO-$tramiteId-$centavos"
 $auth = Invoke-RestMethod -Method Post -Uri $discovery.backchannel_authentication_endpoint `
     -Headers $headers -ContentType 'application/x-www-form-urlencoded' `
     -Body @{ scope = 'openid profile email'; login_hint = $Ciudadano; binding_message = $binding }

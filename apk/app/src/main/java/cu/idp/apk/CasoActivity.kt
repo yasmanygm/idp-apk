@@ -823,7 +823,10 @@ postForm("${'$'}issuer/protocol/openid-connect/token",
         val partes = binding.split("-")
         return if (partes.size >= 4 && partes[0] == "PAGO") {
             val tramite = partes[1] + "-" + partes[2]
-            val importe = partes.drop(3).joinToString("-")
+            val centavos = partes[3].toLongOrNull()
+            val importe = if (centavos != null) {
+                "%d.%02d".format(centavos / 100, centavos % 100)
+            } else partes[3]
             "Pagar $importe por el trámite $tramite"
         } else binding
     }
