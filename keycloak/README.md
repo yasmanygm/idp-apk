@@ -28,3 +28,7 @@ Contenido:
 ## Atributo ci (v0.1.1)
 
 El usuario `ciudadano` lleva el atributo `ci=90010112345` (valor ficticio de laboratorio). Los clientes `apk` y `apk-ropc` incluyen el mapper `ci` (User Attribute → claim `ci` en ID token, access token y UserInfo). El cliente `apk` usa el redirect `cu.idp.apk:/oauth2callback`.
+
+## User Profile (atributos del perfil)
+
+El compose arranca Keycloak con `--features=declarative-user-profile`. Con la feature activa aparece **Realm Settings → User Profile**, donde se definen los atributos del perfil (nombre, validaciones, permisos). El realm ya define `ci` (11 dígitos, editable solo por admin) junto a los atributos base. Para añadir otro atributo: User Profile → Create attribute → nombre, validaciones y permisos → Save; después, para que viaje en el token, añade un mapper *User Attribute* en el cliente (como el mapper `ci` de `apk`).

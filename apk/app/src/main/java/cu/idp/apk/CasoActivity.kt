@@ -289,33 +289,44 @@ class CasoActivity : AppCompatActivity() {
     // ---------- Casos 1-3: navegador del sistema con AppAuth ----------
 
     private fun flujoNavegador(registrations: Boolean, kcAction: String?) {
+        // Flujo manual Code + PKCE en Custom Tab con retorno por deep link (cu.idp.apk:/oauth2callback)
         val issuer = Lab.issuer(this)
-        val config = AuthorizationServiceConfiguration(
-            Uri.parse("$issuer/protocol/openid-connect/" + if (registrations) "registrations" else "auth"),
-            Uri.parse("$issuer/protocol/openid-connect/token"),
-            Uri.parse("$issuer/protocol/openid-connect/registrations"),
-            Uri.parse("$issuer/protocol/openid-connect/logout")
-        )
-        val builder = AuthorizationRequest.Builder(
-            config, Lab.CLIENT_ID, ResponseTypeValues.CODE, Uri.parse(Lab.REDIRECT)
-        ).setScope("openid profile email")
-        if (kcAction != null) builder.setAdditionalParameters(mapOf("kc_action" to kcAction))
-        val request = builder.build()
-        // Guardamos el verificador PKCE para el intercambio manual de respaldo
+        val verifier = generarAleatorio()
+        val challenge = desafioS256(verifier)
+        val state = generarAleatorio()
         Lab.prefs(this).edit()
-            .putString("pkce_verifier", request.codeVerifier)
-            .putString("pkce_state", request.state)
+            .putString("pkce_verifier", verifier)
+            .putString("pkce_state", state)
             .apply()
+        val endpoint = if (registrations) "registrations" else "auth"
+        val url = buildString {
+            append("$issuer/protocol/openid-connect/$endpoint")
+            append("?client_id=${Lab.CLIENT_ID}")
+            append("&response_type=code")
+            append("&scope=${URLEncoder.encode("openid profile email", "UTF-8")}")
+            append("&redirect_uri=${URLEncoder.encode(Lab.REDIRECT, "UTF-8")}")
+            append("&code_challenge=$challenge")
+            append("&code_challenge_method=S256")
+            append("&state=$state")
+            if (kcAction != null) append("&kc_action=$kcAction")
+        }
+        log("Abriendo navegador del sistema (Custom Tab)…")
+        CustomTabsIntent.Builder().build().launchUrl(this, Uri.parse(url))
+    }
 
-        authService = AuthorizationService(this)
-        val completion = PendingIntent.getActivity(
-            this, 0,
-            Intent(this, CasoActivity::class.java).putExtra("caso", caso)
-                .setAction("AUTH_COMPLETE"),
-            PendingIntent.FLAG_MUTABLE
+    private fun generarAleatorio(): String {
+        val bytes = ByteArray(32)
+        java.security.SecureRandom().nextBytes(bytes)
+        return android.util.Base64.encodeToString(
+            bytes, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING
         )
-        log("Abriendo navegador del sistema…")
-        authService!!.performAuthorizationRequest(request, completion, completion)
+    }
+
+    private fun desafioS256(verifier: String): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray())
+        return android.util.Base64.encodeToString(
+            digest, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING
+        )
     }
 
     override fun onNewIntent(intent: Intent) {
