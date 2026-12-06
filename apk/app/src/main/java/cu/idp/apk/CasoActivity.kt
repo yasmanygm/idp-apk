@@ -1299,12 +1299,18 @@ postForm("${'$'}issuer/protocol/openid-connect/token",
             secToken.visibility = View.GONE
             btnSalir.visibility = View.GONE
         }
+        // El id_token_hint fija el cliente contra el que Keycloak valida la
+        // redirección de salida: solo se envía si el token es del cliente apk
+        // (un token ROPC de apk-ropc haría fallar la validación).
+        val azp = try {
+            val payload = idToken?.split(".")?.getOrNull(1)
+            JSONObject(String(android.util.Base64.decode(payload, android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP))).optString("azp")
+        } catch (e: Exception) { "" }
         val url = buildString {
             append("${Lab.issuer(this@CasoActivity)}/protocol/openid-connect/logout")
-            // Keycloak 17 usa el parámetro heredado redirect_uri en el logout
-            // (post_logout_redirect_uri llega en 18+); se valida contra redirectUris.
-            append("?redirect_uri=${URLEncoder.encode(Lab.REDIRECT, "UTF-8")}")
-            if (!idToken.isNullOrEmpty()) append("&id_token_hint=$idToken")
+            append("?client_id=${Lab.CLIENT_ID}")
+            append("&post_logout_redirect_uri=${URLEncoder.encode(Lab.REDIRECT, "UTF-8")}")
+            if (!idToken.isNullOrEmpty() && azp == Lab.CLIENT_ID) append("&id_token_hint=$idToken")
         }
         log("Sesión cerrada localmente. Cerrando también en el IdP…")
         CustomTabsIntent.Builder().build().launchUrl(this, Uri.parse(url))
