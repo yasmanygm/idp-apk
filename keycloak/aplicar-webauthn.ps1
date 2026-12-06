@@ -31,8 +31,13 @@ if ($ra) {
     Invoke-RestMethod -Method Put -Uri "$base/admin/realms/idp/authentication/required-actions/$($ra.alias)" -Headers $h -ContentType 'application/json' -Body ($ra | ConvertTo-Json -Depth 5) | Out-Null
     Write-Host "Acción requerida $($ra.alias) activada"
 } else {
-    Write-Host 'No se encontró la acción webauthn-register-passwordless. Acciones disponibles:'
-    $ras | ForEach-Object { Write-Host " - $($_.alias) ($($_.providerId))" }
+    # En 17.0.1 las acciones WebAuthn vienen sin registrar: se registran por API
+    Invoke-RestMethod -Method Post -Uri "$base/admin/realms/idp/authentication/register-required-action" -Headers $h -ContentType 'application/json' -Body '{"providerId":"webauthn-register-passwordless"}' | Out-Null
+    $ras = Invoke-RestMethod -Uri "$base/admin/realms/idp/authentication/required-actions" -Headers $h
+    $ra = $ras | Where-Object { $_.providerId -eq 'webauthn-register-passwordless' }
+    $ra.enabled = $true
+    Invoke-RestMethod -Method Put -Uri "$base/admin/realms/idp/authentication/required-actions/$($ra.alias)" -Headers $h -ContentType 'application/json' -Body ($ra | ConvertTo-Json -Depth 5) | Out-Null
+    Write-Host "Acción requerida $($ra.alias) registrada y activada"
 }
 
 # 4) Enlazar el flujo como flujo de navegador del realm
