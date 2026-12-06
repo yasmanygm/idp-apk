@@ -270,8 +270,10 @@ class CasoActivity : AppCompatActivity() {
             authService?.performTokenRequest(response.createTokenExchangeRequest()) { tokenResponse, tokenEx ->
                 if (tokenResponse != null) {
                     guardarTokens(tokenResponse.accessToken, tokenResponse.refreshToken, tokenResponse.idToken)
-                    log("Login OK. Access token: ${tokenResponse.accessToken?.take(24)}…")
-                    log("ID token: ${tokenResponse.idToken?.take(24)}…")
+                    log("Login OK.")
+                    log("ACCESS TOKEN:\n${tokenResponse.accessToken}")
+                    log("ID TOKEN:\n${tokenResponse.idToken}")
+                    log("REFRESH TOKEN:\n${tokenResponse.refreshToken}")
                     userinfo(tokenResponse.accessToken)
                 } else {
                     log("Error de token: ${tokenEx?.error} ${tokenEx?.errorDescription}")
@@ -518,6 +520,7 @@ class CasoActivity : AppCompatActivity() {
                 conn.setRequestProperty("Authorization", "Bearer $accessToken")
                 val text = conn.inputStream.bufferedReader().readText()
                 log("UserInfo: $text")
+                log("ACCESS TOKEN guardado:\n$accessToken")
                 mostrarAtributos(text)
             } catch (e: Exception) {
                 log("Error UserInfo: ${e.message}")
