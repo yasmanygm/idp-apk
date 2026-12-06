@@ -1,0 +1,56 @@
+{
+  "realm": "idp",
+  "enabled": true,
+  "displayName": "IdP laboratorio",
+  "registrationAllowed": true,
+  "registrationEmailAsUsername": false,
+  "rememberMe": true,
+  "verifyEmail": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": true,
+  "editUsernameAllowed": false,
+  "bruteForceProtected": true,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "clients": [
+    {
+      "clientId": "apk",
+      "name": "APK ciudadana",
+      "enabled": true,
+      "publicClient": true,
+      "bearerOnly": false,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "authorizationServicesEnabled": false,
+      "redirectUris": [
+        "cu.wallet.app:/oauth2callback",
+        "http://localhost/*"
+      ],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      }
+    }
+  ],
+  "users": [
+    {
+      "username": "ciudadano",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Ciudadano",
+      "lastName": "Prueba",
+      "email": "ciudadano@idp.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "ciudadano",
+          "temporary": false
+        }
+      ]
+    }
+  ]
+}
