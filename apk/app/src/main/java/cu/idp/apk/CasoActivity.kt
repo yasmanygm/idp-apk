@@ -1075,6 +1075,17 @@ postForm("${'$'}issuer/protocol/openid-connect/token",
                     basicAuth = Lab.BACKEND_CLIENT to Lab.BACKEND_SECRET
                 )
                 log("Client Credentials ($code): $text")
+                if (code == 200) {
+                    val j = JSONObject(text)
+                    val access = j.optString("access_token")
+                    log("Token de servicio (JSON):\n${jsonDeJwt(access)}")
+                    log("Observa: sub es la cuenta de servicio, azp=apk-backend, sin persona ni ID token.")
+                    runOnUiThread {
+                        cajaToken.setText(access)
+                        cajaJson.setText(jsonDeJwt(access))
+                        secToken.visibility = View.VISIBLE
+                    }
+                }
             } catch (e: Exception) {
                 log("Error Client Credentials: ${e.message}")
             }
