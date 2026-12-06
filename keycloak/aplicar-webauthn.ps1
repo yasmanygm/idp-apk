@@ -1,0 +1,34 @@
+# Aplica el flujo browser-webauthn al realm idp (Keycloak 17.0.1)
+# Uso: powershell -ExecutionPolicy Bypass -File .\keycloak\aplicar-webauthn.ps1
+$ErrorActionPreference = 'Stop'
+$base = 'http://localhost:8080'
+$token = (Invoke-RestMethod -Method Post -Uri "$base/realms/master/protocol/openid-connect/token" -Body @{grant_type='password';client_id='admin-cli';username='admin';password='admin'}).access_token
+$h = @{Authorization = "Bearer $token"}
+
+# 1) Copiar el flujo browser -> browser-webauthn (si no existe)
+$flows = Invoke-RestMethod -Uri "$base/admin/realms/idp/authentication/flows" -Headers $h
+if (-not ($flows | Where-Object { $_.alias -eq 'browser-webauthn' })) {
+    Invoke-RestMethod -Method Post -Uri "$base/admin/realms/idp/authentication/flows/browser/copy" -Headers $h -ContentType 'application/json' -Body '{"newName":"browser-webauthn"}' | Out-Null
+    Write-Host 'Flujo browser-webauthn creado'
+} else { Write-Host 'El flujo browser-webauthn ya existe' }
+
+# 2) Añadir WebAuthn Passwordless como alternativa en el subflujo forms
+$execs = Invoke-RestMethod -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20forms/executions" -Headers $h
+if (-not ($execs | Where-Object { $_.providerId -eq 'webauthn-passwordless' })) {
+    Invoke-RestMethod -Method Post -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20forms/executions/execution" -Headers $h -ContentType 'application/json' -Body '{"provider":"webauthn-passwordless"}' | Out-Null
+    $execs = Invoke-RestMethod -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20forms/executions" -Headers $h
+    $wa = $execs | Where-Object { $_.providerId -eq 'webauthn-passwordless' }
+    $wa.requirement = 'ALTERNATIVE'
+    Invoke-RestMethod -Method Put -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20forms/executions" -Headers $h -ContentType 'application/json' -Body ($wa | ConvertTo-Json -Depth 5) | Out-Null
+    Write-Host 'WebAuthn Passwordless añadido como ALTERNATIVE'
+} else { Write-Host 'WebAuthn Passwordless ya estaba en el flujo' }
+
+# 3) Activar la acción requerida de registro WebAuthn Passwordless
+$ra = Invoke-RestMethod -Uri "$base/admin/realms/idp/authentication/required-actions/webauthn-register-passwordless" -Headers $h
+$ra.enabled = $true
+Invoke-RestMethod -Method Put -Uri "$base/admin/realms/idp/authentication/required-actions/webauthn-register-passwordless" -Headers $h -ContentType 'application/json' -Body ($ra | ConvertTo-Json -Depth 5) | Out-Null
+Write-Host 'Acción requerida webauthn-register-passwordless activada'
+
+# 4) Enlazar el flujo como flujo de navegador del realm
+Invoke-RestMethod -Method Put -Uri "$base/admin/realms/idp" -Headers $h -ContentType 'application/json' -Body '{"browserFlow":"browser-webauthn"}' | Out-Null
+Write-Host 'browserFlow = browser-webauthn. Caso 2 listo para probar.'
