@@ -30,6 +30,14 @@ foreach ($provId in @('auth-username-password-form','webauthn-authenticator-pass
     }
 }
 
+# 2c) Quitar "Condition - user configured" del nivel del subflujo forms:
+# en 17.0.1 se evalúa sin usuario identificado y provoca NPE (StorageId.isLocalStorage)
+$execs = Invoke-RestMethod -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20forms/executions" -Headers $h
+foreach ($ex in ($execs | Where-Object { $_.providerId -eq 'condition-user-configured' -and $_.level -eq 0 })) {
+    Invoke-RestMethod -Method Delete -Uri "$base/admin/realms/idp/authentication/executions/$($ex.id)" -Headers $h | Out-Null
+    Write-Host 'Condition - user configured eliminada del subflujo forms'
+}
+
 # 3) Activar la acción requerida de registro WebAuthn Passwordless
 $ras = Invoke-RestMethod -Uri "$base/admin/realms/idp/authentication/required-actions" -Headers $h
 $ra = $ras | Where-Object { $_.providerId -eq 'webauthn-register-passwordless' }
