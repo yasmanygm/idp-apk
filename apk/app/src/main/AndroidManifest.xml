@@ -19,7 +19,7 @@
             </intent-filter>
         </activity>
 
-        <activity android:name=".CasoActivity" android:exported="false" />
+        <activity android:name=".CasoActivity" android:exported="false" android:launchMode="singleTop" />
         <activity android:name=".WebViewActivity" android:exported="false" />
 
         <!-- Retorno de AppAuth: cu.wallet.app:/oauth2callback -->

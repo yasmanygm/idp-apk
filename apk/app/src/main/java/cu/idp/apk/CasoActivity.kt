@@ -187,9 +187,23 @@ class CasoActivity : AppCompatActivity() {
         }
         raiz.addView(salida)
 
+        // Botón para volver al menú de casos
+        raiz.addView(Button(ctx).apply {
+            text = "Volver al menú de casos"
+            textSize = 15f
+            setTextColor(Ui.PRIMARIO)
+            background = Ui.fondoRedondeado(Color.WHITE, 14, ctx)
+            setPadding(Ui.dp(ctx, 16), Ui.dp(ctx, 12), Ui.dp(ctx, 16), Ui.dp(ctx, 12))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = Ui.dp(ctx, 12) }
+            setOnClickListener { finish() }
+        })
+
         setContentView(ScrollView(ctx).apply { addView(raiz) })
 
         log("Caso ${info.numero} listo.")
+        procesarRespuesta(intent)
         val guardado = Lab.tokenStore(ctx).getString("access_token", null)
         if (!guardado.isNullOrEmpty() && caso in 1..5) {
             log("Sesión existente: cargando atributos…")
@@ -244,6 +258,11 @@ class CasoActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        procesarRespuesta(intent)
+    }
+
+    /** Procesa el retorno del navegador (código de autorización) venga por onCreate u onNewIntent. */
+    private fun procesarRespuesta(intent: Intent) {
         val response = AuthorizationResponse.fromIntent(intent)
         val ex = AuthorizationException.fromIntent(intent)
         if (response != null) {
@@ -580,6 +599,32 @@ class CasoActivity : AppCompatActivity() {
                         if (claims.has("acr")) fila("Nivel de aseguramiento", claims.optString("acr"))
                         if (claims.has("auth_time")) fila("Hora de autenticación", claims.optLong("auth_time").toString())
                     }
+                }
+
+                // Datos del access token
+                val access = Lab.tokenStore(ctx).getString("access_token", null)
+                if (!access.isNullOrEmpty()) {
+                    tarjetaAtributos.addView(Ui.titulo(ctx, "Datos del token", 14f).apply {
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                        ).apply { topMargin = Ui.dp(ctx, 14); bottomMargin = Ui.dp(ctx, 6) }
+                    })
+                    val payload = access.split(".").getOrNull(1)
+                    if (payload != null) {
+                        val tc = JSONObject(
+                            String(android.util.Base64.decode(payload, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP))
+                        )
+                        if (tc.has("aud")) fila("Audiencia (aud)", tc.optString("aud"))
+                        if (tc.has("azp")) fila("Cliente (azp)", tc.optString("azp"))
+                        if (tc.has("scope")) fila("Alcances (scope)", tc.optString("scope"))
+                        if (tc.has("exp")) {
+                            val fecha = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault())
+                                .format(java.util.Date(tc.optLong("exp") * 1000))
+                            fila("Expira", fecha)
+                        }
+                        if (tc.has("session_state")) fila("Sesión", tc.optString("session_state").take(18) + "…")
+                    }
+                    fila("Access token", access.take(24) + "…")
                 }
 
                 tarjetaAtributos.visibility = View.VISIBLE
