@@ -42,7 +42,9 @@ class CasoActivity : AppCompatActivity() {
 
     private lateinit var salida: TextView
     private lateinit var tarjetaAtributos: LinearLayout
+    private lateinit var secAtributos: LinearLayout
     private lateinit var tarjetaToken: LinearLayout
+    private lateinit var secToken: LinearLayout
     private lateinit var cajaToken: EditText
     private lateinit var cajaJson: EditText
     private lateinit var btnSalir: Button
@@ -89,15 +91,15 @@ class CasoActivity : AppCompatActivity() {
         })
         raiz.addView(cabecera)
 
-        // Descripción
-        val tarjetaDesc = Ui.tarjeta(ctx)
-        tarjetaDesc.addView(Ui.texto(ctx, descripcion(caso), 14f, Ui.TEXTO))
-        tarjetaDesc.addView(Ui.texto(ctx, "Issuer: ${Lab.issuer(ctx)}", 12f).apply {
+        // Descripción (sección recogible)
+        val cuerpoDesc = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        cuerpoDesc.addView(Ui.texto(ctx, descripcion(caso), 14f, Ui.TEXTO))
+        cuerpoDesc.addView(Ui.texto(ctx, "Issuer: ${Lab.issuer(ctx)}", 12f).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = Ui.dp(ctx, 6) }
         })
-        raiz.addView(tarjetaDesc)
+        raiz.addView(seccion(ctx, "Descripción", cuerpoDesc, expandida = true))
 
         // Campos del anti-ejemplo ROPC
         val userInput = EditText(ctx).apply {
@@ -161,12 +163,14 @@ class CasoActivity : AppCompatActivity() {
         }
         raiz.addView(boton)
 
-        // Tarjeta de atributos personales (visible tras autenticar)
-        tarjetaAtributos = Ui.tarjeta(ctx).apply { visibility = View.GONE }
-        raiz.addView(tarjetaAtributos)
+        // Sección de atributos personales (recogible; visible tras autenticar)
+        tarjetaAtributos = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        secAtributos = seccion(ctx, "Atributos personales", tarjetaAtributos, expandida = true)
+            .apply { visibility = View.GONE }
+        raiz.addView(secAtributos)
 
-        // Cuadros de texto copiables: token generado y su JSON
-        tarjetaToken = Ui.tarjeta(ctx).apply { visibility = View.GONE }
+        // Sección de token: cuadros copiables del token y su JSON (recogible)
+        tarjetaToken = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         tarjetaToken.addView(Ui.titulo(ctx, "Token generado (access token)", 14f))
         cajaToken = EditText(ctx).apply {
             textSize = 11f
@@ -213,7 +217,9 @@ class CasoActivity : AppCompatActivity() {
             background = Ui.fondoRedondeado(0xFFE0E7FF.toInt(), 10, ctx)
             setOnClickListener { copiar("JSON del token", cajaJson.text.toString()) }
         })
-        raiz.addView(tarjetaToken)
+        secToken = seccion(ctx, "Token y JSON", tarjetaToken, expandida = true)
+            .apply { visibility = View.GONE }
+        raiz.addView(secToken)
 
         btnSalir = Button(ctx).apply {
             text = "Cerrar sesión"
@@ -229,12 +235,7 @@ class CasoActivity : AppCompatActivity() {
         }
         raiz.addView(btnSalir)
 
-        // Panel de registro técnico
-        raiz.addView(Ui.titulo(ctx, "Registro técnico", 14f).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = Ui.dp(ctx, 8) }
-        })
+        // Panel de registro técnico (sección recogible)
         salida = TextView(ctx).apply {
             textSize = 12f
             setTextColor(0xFFE2E8F0.toInt())
@@ -242,7 +243,29 @@ class CasoActivity : AppCompatActivity() {
             background = Ui.fondoRedondeado(0xFF0F172A.toInt(), 14, ctx)
             setPadding(Ui.dp(ctx, 14), Ui.dp(ctx, 12), Ui.dp(ctx, 14), Ui.dp(ctx, 12))
         }
-        raiz.addView(salida)
+        raiz.addView(seccion(ctx, "Registro técnico", salida, expandida = true))
+
+        // Última sección: código utilizado para autenticar (recogible)
+        val cuerpoCodigo = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        val cajaCodigo = EditText(ctx).apply {
+            setText(codigoDelCaso(caso))
+            textSize = 11f
+            typeface = Typeface.MONOSPACE
+            setTextColor(Ui.TEXTO)
+            background = Ui.fondoRedondeado(0xFFF3F4F6.toInt(), 10, ctx)
+            setPadding(Ui.dp(ctx, 10), Ui.dp(ctx, 8), Ui.dp(ctx, 10), Ui.dp(ctx, 8))
+            isFocusable = false
+            setTextIsSelectable(true)
+        }
+        cuerpoCodigo.addView(cajaCodigo)
+        cuerpoCodigo.addView(Button(ctx).apply {
+            text = "Copiar código"
+            textSize = 13f
+            setTextColor(Ui.PRIMARIO)
+            background = Ui.fondoRedondeado(0xFFE0E7FF.toInt(), 10, ctx)
+            setOnClickListener { copiar("código del caso", cajaCodigo.text.toString()) }
+        })
+        raiz.addView(seccion(ctx, "Código de autenticación (Kotlin)", cuerpoCodigo, expandida = false))
 
         // Botón para volver al menú de casos
         raiz.addView(Button(ctx).apply {
@@ -266,6 +289,125 @@ class CasoActivity : AppCompatActivity() {
             log("Sesión existente: cargando atributos…")
             userinfo(guardado)
         }
+    }
+
+    /** Sección recogible: cabecera tocable que despliega o recoge el cuerpo. */
+    private fun seccion(ctx: android.content.Context, titulo: String, cuerpo: View, expandida: Boolean): LinearLayout {
+        val contenedor = Ui.tarjeta(ctx)
+        val flecha = TextView(ctx).apply {
+            text = if (expandida) "▾" else "▸"
+            textSize = 16f
+            setTextColor(Ui.PRIMARIO)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val cabecera = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+            addView(Ui.titulo(ctx, titulo, 15f).apply {
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            addView(flecha)
+        }
+        cuerpo.visibility = if (expandida) View.VISIBLE else View.GONE
+        cuerpo.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = Ui.dp(ctx, 10) }
+        cabecera.setOnClickListener {
+            val visible = cuerpo.visibility == View.VISIBLE
+            cuerpo.visibility = if (visible) View.GONE else View.VISIBLE
+            flecha.text = if (visible) "▸" else "▾"
+        }
+        contenedor.addView(cabecera)
+        contenedor.addView(cuerpo)
+        return contenedor
+    }
+
+    /** Fragmento crítico de código de cada caso, para mostrarlo en la demostración. */
+    private fun codigoDelCaso(c: Int): String = when (c) {
+        1 -> """
+// 1) URL de autorización con PKCE S256 (Custom Tab)
+val url = "${'$'}issuer/protocol/openid-connect/auth" +
+  "?client_id=apk&response_type=code" +
+  "&scope=openid profile email" +
+  "&redirect_uri=cu.idp.apk:/oauth2callback" +
+  "&code_challenge=${'$'}challenge&code_challenge_method=S256"
+CustomTabsIntent.Builder().build().launchUrl(this, Uri.parse(url))
+
+// 2) Retorno por deep link: llega el código
+val codigo = intent.data?.getQueryParameter("code")
+
+// 3) Intercambio código -> tokens con el verificador
+postForm("${'$'}issuer/protocol/openid-connect/token", mapOf(
+  "grant_type" to "authorization_code",
+  "code" to codigo,
+  "redirect_uri" to "cu.idp.apk:/oauth2callback",
+  "client_id" to "apk",
+  "code_verifier" to verifier))
+""".trimIndent()
+        2 -> """
+// WebAuthn passwordless: kc_action en la URL de autorización
+// (requiere el flujo browser-webauthn en el realm)
+val url = "${'$'}issuer/protocol/openid-connect/auth?client_id=apk" +
+  "&response_type=code&code_challenge=${'$'}challenge" +
+  "&code_challenge_method=S256" +
+  "&kc_action=webauthn-register-passwordless"
+""".trimIndent()
+        3 -> """
+// Registro: endpoint /registrations (forma de Keycloak 17)
+val url = "${'$'}issuer/protocol/openid-connect/registrations" +
+  "?client_id=apk&response_type=code" +
+  "&code_challenge=${'$'}challenge&code_challenge_method=S256"
+""".trimIndent()
+        4 -> """
+// Recuperación: flujo reset-credentials del IdP
+val url = "${'$'}issuer/login-actions/reset-credentials?client_id=apk"
+CustomTabsIntent.Builder().build().launchUrl(this, Uri.parse(url))
+""".trimIndent()
+        5 -> """
+// Biometría local: desbloquea el token guardado en Keystore
+BiometricPrompt(this, executor, callback).authenticate(promptInfo)
+// al autenticar: userinfo(tokenGuardado)
+""".trimIndent()
+        6 -> """
+// Device Flow: pedir código de dispositivo
+postForm("${'$'}issuer/protocol/openid-connect/auth/device",
+  mapOf("client_id" to "apk", "scope" to "openid profile email"))
+// sondear el token con device_code hasta authorization_pending = false
+""".trimIndent()
+        7 -> """
+// CIBA: petición backchannel con mensaje de operación
+postForm("${'$'}issuer/protocol/openid-connect/ext/ciba/auth",
+  mapOf("scope" to "openid", "login_hint" to "ciudadano",
+        "binding_message" to "Aprobar acceso…"),
+  basicAuth = "apk-ciba" to "ciba-secret")
+""".trimIndent()
+        8 -> """
+// Token Exchange (vía backend confidencial)
+postForm("${'$'}issuer/protocol/openid-connect/token", mapOf(
+  "grant_type" to "urn:ietf:params:oauth:grant-type:token-exchange",
+  "subject_token" to token, "audience" to "apk"),
+  basicAuth = "apk-backend" to "backend-secret")
+""".trimIndent()
+        9 -> """
+// ROPC (NO RECOMENDADO): la contraseña se teclea en la app
+postForm("${'$'}issuer/protocol/openid-connect/token", mapOf(
+  "grant_type" to "password", "client_id" to "apk-ropc",
+  "username" to user, "password" to pass, "scope" to "openid"))
+""".trimIndent()
+        10 -> """
+// WebView (NO RECOMENDADO): la credencial queda expuesta a la app
+webView.loadUrl(urlDeAutorizacion)
+// intercepta la redirección y extrae el código
+""".trimIndent()
+        11 -> """
+// Client Credentials (solo backend): token sin persona
+postForm("${'$'}issuer/protocol/openid-connect/token",
+  mapOf("grant_type" to "client_credentials"),
+  basicAuth = "apk-backend" to "backend-secret")
+""".trimIndent()
+        else -> ""
     }
 
     private fun descripcion(c: Int): String = when (c) {
@@ -769,13 +911,13 @@ class CasoActivity : AppCompatActivity() {
                     fila("Access token", access.take(24) + "…")
                 }
 
-                tarjetaAtributos.visibility = View.VISIBLE
+                secAtributos.visibility = View.VISIBLE
                 btnSalir.visibility = View.VISIBLE
                 val accessGuardado = Lab.tokenStore(ctx).getString("access_token", null)
                 if (!accessGuardado.isNullOrEmpty()) {
                     cajaToken.setText(accessGuardado)
                     cajaJson.setText(jsonDeJwt(accessGuardado))
-                    tarjetaToken.visibility = View.VISIBLE
+                    secToken.visibility = View.VISIBLE
                 }
             } catch (e: Exception) {
                 log("No se pudieron leer los atributos: ${e.message}")
@@ -788,8 +930,8 @@ class CasoActivity : AppCompatActivity() {
         val idToken = Lab.tokenStore(this).getString("id_token", null)
         Lab.tokenStore(this).edit().clear().apply()
         runOnUiThread {
-            tarjetaAtributos.visibility = View.GONE
-            tarjetaToken.visibility = View.GONE
+            secAtributos.visibility = View.GONE
+            secToken.visibility = View.GONE
             btnSalir.visibility = View.GONE
         }
         val url = buildString {
