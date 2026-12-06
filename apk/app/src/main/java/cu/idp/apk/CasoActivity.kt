@@ -42,6 +42,9 @@ class CasoActivity : AppCompatActivity() {
 
     private lateinit var salida: TextView
     private lateinit var tarjetaAtributos: LinearLayout
+    private lateinit var tarjetaToken: LinearLayout
+    private lateinit var cajaToken: EditText
+    private lateinit var cajaJson: EditText
     private lateinit var btnSalir: Button
     private var authService: AuthorizationService? = null
     private var caso: Int = 1
@@ -99,14 +102,18 @@ class CasoActivity : AppCompatActivity() {
         // Campos del anti-ejemplo ROPC
         val userInput = EditText(ctx).apply {
             hint = "Usuario"; setText("ciudadano")
-            background = Ui.fondoRedondeado(Color.WHITE, 10, ctx)
+            setTextColor(Ui.TEXTO)
+            setHintTextColor(Ui.SECUNDARIO)
+            background = Ui.fondoCampo(ctx)
             setPadding(Ui.dp(ctx, 12), Ui.dp(ctx, 10), Ui.dp(ctx, 12), Ui.dp(ctx, 10))
         }
         val passInput = EditText(ctx).apply {
             hint = "Contraseña"; setText("ciudadano")
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            background = Ui.fondoRedondeado(Color.WHITE, 10, ctx)
+            setTextColor(Ui.TEXTO)
+            setHintTextColor(Ui.SECUNDARIO)
+            background = Ui.fondoCampo(ctx)
             setPadding(Ui.dp(ctx, 12), Ui.dp(ctx, 10), Ui.dp(ctx, 12), Ui.dp(ctx, 10))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -157,6 +164,56 @@ class CasoActivity : AppCompatActivity() {
         // Tarjeta de atributos personales (visible tras autenticar)
         tarjetaAtributos = Ui.tarjeta(ctx).apply { visibility = View.GONE }
         raiz.addView(tarjetaAtributos)
+
+        // Cuadros de texto copiables: token generado y su JSON
+        tarjetaToken = Ui.tarjeta(ctx).apply { visibility = View.GONE }
+        tarjetaToken.addView(Ui.titulo(ctx, "Token generado (access token)", 14f))
+        cajaToken = EditText(ctx).apply {
+            textSize = 11f
+            typeface = Typeface.MONOSPACE
+            setTextColor(Ui.TEXTO)
+            background = Ui.fondoRedondeado(0xFFF3F4F6.toInt(), 10, ctx)
+            setPadding(Ui.dp(ctx, 10), Ui.dp(ctx, 8), Ui.dp(ctx, 10), Ui.dp(ctx, 8))
+            isFocusable = false
+            setTextIsSelectable(true)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = Ui.dp(ctx, 8) }
+        }
+        tarjetaToken.addView(cajaToken)
+        tarjetaToken.addView(Button(ctx).apply {
+            text = "Copiar token"
+            textSize = 13f
+            setTextColor(Ui.PRIMARIO)
+            background = Ui.fondoRedondeado(0xFFE0E7FF.toInt(), 10, ctx)
+            setOnClickListener { copiar("token", cajaToken.text.toString()) }
+        })
+        tarjetaToken.addView(Ui.titulo(ctx, "JSON del token", 14f).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = Ui.dp(ctx, 14) }
+        })
+        cajaJson = EditText(ctx).apply {
+            textSize = 11f
+            typeface = Typeface.MONOSPACE
+            setTextColor(Ui.TEXTO)
+            background = Ui.fondoRedondeado(0xFFF3F4F6.toInt(), 10, ctx)
+            setPadding(Ui.dp(ctx, 10), Ui.dp(ctx, 8), Ui.dp(ctx, 10), Ui.dp(ctx, 8))
+            isFocusable = false
+            setTextIsSelectable(true)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = Ui.dp(ctx, 8) }
+        }
+        tarjetaToken.addView(cajaJson)
+        tarjetaToken.addView(Button(ctx).apply {
+            text = "Copiar JSON"
+            textSize = 13f
+            setTextColor(Ui.PRIMARIO)
+            background = Ui.fondoRedondeado(0xFFE0E7FF.toInt(), 10, ctx)
+            setOnClickListener { copiar("JSON del token", cajaJson.text.toString()) }
+        })
+        raiz.addView(tarjetaToken)
 
         btnSalir = Button(ctx).apply {
             text = "Cerrar sesión"
@@ -532,6 +589,13 @@ class CasoActivity : AppCompatActivity() {
         }
     }
 
+    /** Copia texto al portapapeles. */
+    private fun copiar(etiqueta: String, texto: String) {
+        val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        cm.setPrimaryClip(android.content.ClipData.newPlainText(etiqueta, texto))
+        log("$etiqueta copiado al portapapeles.")
+    }
+
     /** Decodifica el payload de un JWT y lo devuelve como JSON con sangría. */
     private fun jsonDeJwt(jwt: String): String = try {
         val payload = jwt.split(".").getOrNull(1) ?: return "(sin payload)"
@@ -647,6 +711,12 @@ class CasoActivity : AppCompatActivity() {
 
                 tarjetaAtributos.visibility = View.VISIBLE
                 btnSalir.visibility = View.VISIBLE
+                val accessGuardado = Lab.tokenStore(ctx).getString("access_token", null)
+                if (!accessGuardado.isNullOrEmpty()) {
+                    cajaToken.setText(accessGuardado)
+                    cajaJson.setText(jsonDeJwt(accessGuardado))
+                    tarjetaToken.visibility = View.VISIBLE
+                }
             } catch (e: Exception) {
                 log("No se pudieron leer los atributos: ${e.message}")
             }
@@ -659,6 +729,7 @@ class CasoActivity : AppCompatActivity() {
         Lab.tokenStore(this).edit().clear().apply()
         runOnUiThread {
             tarjetaAtributos.visibility = View.GONE
+            tarjetaToken.visibility = View.GONE
             btnSalir.visibility = View.GONE
         }
         val url = buildString {

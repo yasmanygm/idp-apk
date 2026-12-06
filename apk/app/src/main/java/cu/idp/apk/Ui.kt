@@ -26,6 +26,14 @@ object Ui {
             cornerRadius = dp(ctx, radioDp).toFloat()
         }
 
+    /** Fondo blanco con borde gris para campos de texto (texto oscuro legible). */
+    fun fondoCampo(ctx: Context): GradientDrawable = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        setColor(Color.WHITE)
+        cornerRadius = dp(ctx, 10).toFloat()
+        setStroke(dp(ctx, 1), 0xFFD1D5DB.toInt())
+    }
+
     fun degradadoCabecera(ctx: Context): GradientDrawable =
         GradientDrawable(
             GradientDrawable.Orientation.TL_BR,

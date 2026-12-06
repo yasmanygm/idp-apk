@@ -104,7 +104,9 @@ class MainActivity : AppCompatActivity() {
             setText(Lab.issuer(ctx))
             hint = "Issuer (realm)"
             textSize = 14f
-            background = Ui.fondoRedondeado(0xFFF3F4F6.toInt(), 10, ctx)
+            setTextColor(Ui.TEXTO)
+            setHintTextColor(Ui.SECUNDARIO)
+            background = Ui.fondoCampo(ctx)
             setPadding(Ui.dp(ctx, 12), Ui.dp(ctx, 10), Ui.dp(ctx, 12), Ui.dp(ctx, 10))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
