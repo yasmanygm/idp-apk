@@ -817,6 +817,17 @@ postForm("${'$'}issuer/protocol/openid-connect/token",
         return code to text
     }
 
+    /** Keycloak 17 limita binding_message a 50 caracteres sin espacios: el servicio
+     * envía PAGO-<trámite>-<importe> y aquí se presenta legible al ciudadano. */
+    private fun mensajeLegibleCiba(binding: String): String {
+        val partes = binding.split("-")
+        return if (partes.size >= 4 && partes[0] == "PAGO") {
+            val tramite = partes[1] + "-" + partes[2]
+            val importe = partes.drop(3).joinToString("-")
+            "Pagar $importe por el trámite $tramite"
+        } else binding
+    }
+
     /** Muestra la tarjeta de aprobación CIBA con los datos verificados de la solicitud. */
     private fun mostrarTarjetaCiba(issuer: String, authReqId: String, usuario: String, mensaje: String, estado: String) {
         cibaIssuer = issuer
@@ -907,7 +918,7 @@ postForm("${'$'}issuer/protocol/openid-connect/token",
                             mostrarTarjetaCiba(
                                 issuer, authReqId,
                                 pj.optString("user", "ciudadano"),
-                                pj.optString("bindingMessage"),
+                                mensajeLegibleCiba(pj.optString("bindingMessage")),
                                 "pendiente de tu decisión"
                             )
                             log("Aprueba o deniega en la tarjeta «Aprobación en este teléfono».")

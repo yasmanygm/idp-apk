@@ -40,7 +40,9 @@ $discovery = Invoke-RestMethod -Uri "$BaseUrl/realms/$Realm/.well-known/openid-c
 $basic = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes('apk-ciba:ciba-secret'))
 $headers = @{ Authorization = "Basic $basic" }
 
-$binding = "Pagar $importeTxt por el tramite $tramiteId ($Concepto)"
+# Keycloak 17 limita binding_message a 50 caracteres sin espacios: viaja el
+# codigo del tramite y el importe; la APK lo presenta legible al ciudadano.
+$binding = "PAGO-$tramiteId-$importeTxt"
 $auth = Invoke-RestMethod -Method Post -Uri $discovery.backchannel_authentication_endpoint `
     -Headers $headers -ContentType 'application/x-www-form-urlencoded' `
     -Body @{ scope = 'openid profile email'; login_hint = $Ciudadano; binding_message = $binding }
@@ -50,7 +52,7 @@ $interval = [int]$auth.interval
 if ($interval -lt 1) { $interval = 5 }
 $expiresIn = [int]$auth.expires_in
 Write-Host "Solicitud enviada al telefono del ciudadano:"
-Write-Host "  `"$binding`""
+Write-Host "  Pagar $importeTxt por el tramite $tramiteId ($Concepto)"
 Write-Host "Esperando su decision (sondeo cada ${interval}s, caduca en ${expiresIn}s)..."
 
 $limite = (Get-Date).AddSeconds($expiresIn)
