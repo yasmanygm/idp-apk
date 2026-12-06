@@ -366,7 +366,9 @@ class CasoActivity : AppCompatActivity() {
         log("Caso ${info.numero} listo.")
         procesarRespuesta(intent)
         val guardado = Lab.tokenStore(ctx).getString("access_token", null)
-        if (!guardado.isNullOrEmpty() && caso in 1..5) {
+        if (!guardado.isNullOrEmpty() && caso == 5) {
+            log("Hay una sesión guardada. Desbloquea con biometría o PIN para verla.")
+        } else if (!guardado.isNullOrEmpty() && caso in 1..4) {
             log("Sesión existente: cargando atributos…")
             userinfo(guardado)
         }
