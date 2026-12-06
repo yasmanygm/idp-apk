@@ -1301,7 +1301,9 @@ postForm("${'$'}issuer/protocol/openid-connect/token",
         }
         val url = buildString {
             append("${Lab.issuer(this@CasoActivity)}/protocol/openid-connect/logout")
-            append("?post_logout_redirect_uri=${URLEncoder.encode(Lab.REDIRECT, "UTF-8")}")
+            // Keycloak 17 usa el parámetro heredado redirect_uri en el logout
+            // (post_logout_redirect_uri llega en 18+); se valida contra redirectUris.
+            append("?redirect_uri=${URLEncoder.encode(Lab.REDIRECT, "UTF-8")}")
             if (!idToken.isNullOrEmpty()) append("&id_token_hint=$idToken")
         }
         log("Sesión cerrada localmente. Cerrando también en el IdP…")
