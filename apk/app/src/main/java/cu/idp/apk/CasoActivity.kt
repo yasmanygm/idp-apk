@@ -267,7 +267,8 @@ class CasoActivity : AppCompatActivity() {
         val ex = AuthorizationException.fromIntent(intent)
         if (response != null) {
             log("Código recibido. Intercambiando por tokens (PKCE)…")
-            authService?.performTokenRequest(response.createTokenExchangeRequest()) { tokenResponse, tokenEx ->
+            if (authService == null) authService = AuthorizationService(this)
+            authService!!.performTokenRequest(response.createTokenExchangeRequest()) { tokenResponse, tokenEx ->
                 if (tokenResponse != null) {
                     guardarTokens(tokenResponse.accessToken, tokenResponse.refreshToken, tokenResponse.idToken)
                     log("Login OK.")
@@ -519,13 +520,27 @@ class CasoActivity : AppCompatActivity() {
                     .openConnection() as HttpURLConnection
                 conn.setRequestProperty("Authorization", "Bearer $accessToken")
                 val text = conn.inputStream.bufferedReader().readText()
-                log("UserInfo: $text")
-                log("ACCESS TOKEN guardado:\n$accessToken")
+                log("UserInfo (JSON):\n${JSONObject(text).toString(2)}")
+                log("ACCESS TOKEN:\n$accessToken")
+                log("ACCESS TOKEN (JSON):\n${jsonDeJwt(accessToken)}")
+                val idToken = Lab.tokenStore(this).getString("id_token", null)
+                if (!idToken.isNullOrEmpty()) log("ID TOKEN (JSON):\n${jsonDeJwt(idToken)}")
                 mostrarAtributos(text)
             } catch (e: Exception) {
                 log("Error UserInfo: ${e.message}")
             }
         }
+    }
+
+    /** Decodifica el payload de un JWT y lo devuelve como JSON con sangría. */
+    private fun jsonDeJwt(jwt: String): String = try {
+        val payload = jwt.split(".").getOrNull(1) ?: return "(sin payload)"
+        val json = JSONObject(
+            String(android.util.Base64.decode(payload, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP))
+        )
+        json.toString(2)
+    } catch (e: Exception) {
+        "(no se pudo decodificar: ${e.message})"
     }
 
     /** Rellena la tarjeta de atributos personales (UserInfo + claims del ID token, incluido ci). */
