@@ -301,6 +301,11 @@ class CasoActivity : AppCompatActivity() {
         ).setScope("openid profile email")
         if (kcAction != null) builder.setAdditionalParameters(mapOf("kc_action" to kcAction))
         val request = builder.build()
+        // Guardamos el verificador PKCE para el intercambio manual de respaldo
+        Lab.prefs(this).edit()
+            .putString("pkce_verifier", request.codeVerifier)
+            .putString("pkce_state", request.state)
+            .apply()
 
         authService = AuthorizationService(this)
         val completion = PendingIntent.getActivity(
@@ -320,7 +325,18 @@ class CasoActivity : AppCompatActivity() {
 
     /** Procesa el retorno del navegador (código de autorización) venga por onCreate u onNewIntent. */
     private fun procesarRespuesta(intent: Intent) {
+        val claves = intent.extras?.keySet()?.joinToString(",") ?: "sin extras"
+        log("Retorno recibido. Acción: ${intent.action} · Datos: ${intent.data} · Extras: $claves")
         val response = AuthorizationResponse.fromIntent(intent)
+        if (response == null) {
+            // Respaldo: código en el enlace de retorno (deep link)
+            val codigo = intent.data?.getQueryParameter("code")
+            if (!codigo.isNullOrEmpty()) {
+                log("Código en el enlace de retorno. Intercambio manual (PKCE)…")
+                intercambioManual(codigo)
+                return
+            }
+        }
         val ex = AuthorizationException.fromIntent(intent)
         if (response != null) {
             log("Código recibido. Intercambiando por tokens (PKCE)…")
@@ -339,6 +355,39 @@ class CasoActivity : AppCompatActivity() {
             }
         } else if (ex != null) {
             log("Error de autorización: ${ex.error} ${ex.errorDescription}")
+        }
+    }
+
+    /** Intercambio código→tokens manual con el verificador PKCE guardado (respaldo). */
+    private fun intercambioManual(codigo: String) {
+        thread {
+            try {
+                val verifier = Lab.prefs(this).getString("pkce_verifier", null)
+                if (verifier.isNullOrEmpty()) {
+                    log("Sin verificador PKCE guardado: repite el inicio de sesión.")
+                    return@thread
+                }
+                val (code, text) = postForm(
+                    "${Lab.issuer(this)}/protocol/openid-connect/token",
+                    mapOf(
+                        "grant_type" to "authorization_code",
+                        "code" to codigo,
+                        "redirect_uri" to Lab.REDIRECT,
+                        "client_id" to Lab.CLIENT_ID,
+                        "code_verifier" to verifier
+                    )
+                )
+                log("Intercambio manual ($code): ${text.take(200)}")
+                if (code == 200) {
+                    val j = JSONObject(text)
+                    guardarTokens(j.optString("access_token"), j.optString("refresh_token"), j.optString("id_token"))
+                    log("Login OK (manual).")
+                    log("ACCESS TOKEN:\n${j.optString("access_token")}")
+                    userinfo(j.optString("access_token"))
+                }
+            } catch (e: Exception) {
+                log("Error en intercambio manual: ${e.message}")
+            }
         }
     }
 
