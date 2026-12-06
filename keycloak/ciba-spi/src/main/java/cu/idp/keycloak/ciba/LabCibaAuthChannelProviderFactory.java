@@ -42,4 +42,14 @@ public class LabCibaAuthChannelProviderFactory implements AuthenticationChannelP
     public String getId() {
         return PROVIDER_ID;
     }
+
+    /**
+     * Prioridad alta para ser el proveedor por defecto del SPI: el endpoint de
+     * backchannel usa getProvider(Class) sin id y, entre factories con el mismo
+     * orden, Keycloak puede quedarse con el canal HTTP integrado.
+     */
+    @Override
+    public int order() {
+        return 1000;
+    }
 }
