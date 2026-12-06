@@ -16,12 +16,19 @@ if (-not ($flows | Where-Object { $_.alias -eq 'browser-webauthn' })) {
 $execs = Invoke-RestMethod -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20forms/executions" -Headers $h
 if (-not ($execs | Where-Object { $_.providerId -eq 'webauthn-authenticator-passwordless' })) {
     Invoke-RestMethod -Method Post -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20forms/executions/execution" -Headers $h -ContentType 'application/json' -Body '{"provider":"webauthn-authenticator-passwordless"}' | Out-Null
-    $execs = Invoke-RestMethod -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20forms/executions" -Headers $h
-    $wa = $execs | Where-Object { $_.providerId -eq 'webauthn-authenticator-passwordless' }
-    $wa.requirement = 'ALTERNATIVE'
-    Invoke-RestMethod -Method Put -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20forms/executions" -Headers $h -ContentType 'application/json' -Body ($wa | ConvertTo-Json -Depth 5) | Out-Null
-    Write-Host 'WebAuthn Passwordless añadido como ALTERNATIVE'
+    Write-Host 'WebAuthn Passwordless añadido al flujo'
 } else { Write-Host 'WebAuthn Passwordless ya estaba en el flujo' }
+
+# 2b) Usuario/contraseña y WebAuthn deben ser ALTERNATIVE para que el login ofrezca elegir
+$execs = Invoke-RestMethod -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20forms/executions" -Headers $h
+foreach ($pid in @('auth-username-password-form','webauthn-authenticator-passwordless')) {
+    $ex = $execs | Where-Object { $_.providerId -eq $pid }
+    if ($ex -and $ex.requirement -ne 'ALTERNATIVE') {
+        $ex.requirement = 'ALTERNATIVE'
+        Invoke-RestMethod -Method Put -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20forms/executions" -Headers $h -ContentType 'application/json' -Body ($ex | ConvertTo-Json -Depth 5) | Out-Null
+        Write-Host "$pid -> ALTERNATIVE"
+    }
+}
 
 # 3) Activar la acción requerida de registro WebAuthn Passwordless
 $ras = Invoke-RestMethod -Uri "$base/admin/realms/idp/authentication/required-actions" -Headers $h
