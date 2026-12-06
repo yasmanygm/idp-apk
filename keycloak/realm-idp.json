@@ -32,8 +32,54 @@
       ],
       "webOrigins": [],
       "attributes": {
-        "pkce.code.challenge.method": "S256"
+        "pkce.code.challenge.method": "S256",
+        "oauth2.device.authorization.grant.enabled": "true",
+        "oauth2.device.polling.interval": "5"
       }
+    },
+    {
+      "clientId": "apk-ropc",
+      "name": "APK ROPC (NO RECOMENDADO)",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [],
+      "webOrigins": []
+    },
+    {
+      "clientId": "apk-ciba",
+      "name": "APK CIBA (laboratorio)",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "ciba-secret",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [],
+      "webOrigins": [],
+      "attributes": {
+        "ciba.backchannel.token.delivery.mode": "poll",
+        "ciba.backchannel.auth.request.signing.alg": "none",
+        "ciba.bonding.required": "false"
+      }
+    },
+    {
+      "clientId": "apk-backend",
+      "name": "Backend (laboratorio)",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "backend-secret",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "authorizationServicesEnabled": true,
+      "redirectUris": [],
+      "webOrigins": []
     }
   ],
   "users": [
