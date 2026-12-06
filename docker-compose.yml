@@ -20,7 +20,7 @@ services:
     build: ./keycloak
     image: idp-keycloak:17.0.1-profile
     container_name: idp-keycloak
-    command: start-dev --features=declarative-user-profile
+    command: start-dev --features=declarative-user-profile --spi-ciba-auth-channel--provider=lab-ciba-channel
     environment:
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
