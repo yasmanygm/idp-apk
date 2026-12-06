@@ -65,8 +65,8 @@ $uf.requirement = 'REQUIRED'
 Invoke-RestMethod -Method Put -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20forms/executions" -Headers $h -ContentType 'application/json' -Body ($uf | ConvertTo-Json -Depth 5) | Out-Null
 1..5 | ForEach-Object { Invoke-RestMethod -Method Post -Uri "$base/admin/realms/idp/authentication/executions/$($uf.id)/raise-priority" -Headers $h | Out-Null }
 $sub = $execs | Where-Object { $_.displayName -eq 'browser-webauthn alternativas' }
-if ($sub.requirement -ne 'CONDITIONAL') {
-    $sub.requirement = 'CONDITIONAL'
+if ($sub.requirement -ne 'REQUIRED') {
+    $sub.requirement = 'REQUIRED'
     Invoke-RestMethod -Method Put -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20forms/executions" -Headers $h -ContentType 'application/json' -Body ($sub | ConvertTo-Json -Depth 5) | Out-Null
 }
 $alts = Invoke-RestMethod -Uri "$base/admin/realms/idp/authentication/flows/browser-webauthn%20alternativas/executions" -Headers $h
